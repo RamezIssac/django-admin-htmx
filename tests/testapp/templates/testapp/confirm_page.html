@@ -1,0 +1,10 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<form method="post">{% csrf_token %}
+  <p>Set {{ queryset|length }} sales back to draft?</p>
+  {% for obj in queryset %}<input type="hidden" name="{{ checkbox }}" value="{{ obj.pk }}">{% endfor %}
+  <input type="hidden" name="action" value="confirm_page">
+  <input type="hidden" name="confirmed" value="yes">
+  <input type="submit" value="Confirm">
+</form>
+{% endblock %}

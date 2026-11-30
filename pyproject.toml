@@ -1,0 +1,65 @@
+[project]
+name = "django-admin-htmx"
+version = "0.1.0a1"
+description = "Real htmx answers for the Django admin: fragments for changelists, dialogs and form errors."
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "Ramez Ashraf" }]
+keywords = ["django", "admin", "htmx", "django-admin", "fragments"]
+requires-python = ">=3.11"
+dependencies = ["django>=5.2", "django-htmx>=1.29", "django-render-block>=0.12"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Web Environment",
+    "Framework :: Django",
+    "Framework :: Django :: 5.2",
+    "Framework :: Django :: 6.1",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Software Development :: Libraries",
+]
+
+[project.urls]
+Homepage = "https://github.com/RamezIssac/django-admin-htmx"
+Documentation = "https://github.com/RamezIssac/django-admin-htmx#readme"
+Repository = "https://github.com/RamezIssac/django-admin-htmx"
+Issues = "https://github.com/RamezIssac/django-admin-htmx/issues"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["admin_htmx"]
+
+[tool.hatch.build.targets.sdist]
+include = ["/admin_htmx", "/tests", "/docs", "/README.md", "/LICENSE", "/CHANGELOG.md"]
+
+[dependency-groups]
+dev = ["pytest>=8.2", "pytest-django>=4.8"]
+lint = ["ruff==0.17.6", "zizmor==1.33.1"]  # uvx nox -s lint
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "tests.settings"
+python_files = ["test_*.py"]
+testpaths = ["tests"]
+pythonpath = ["."]
+filterwarnings = [
+    "error::DeprecationWarning",
+    "error::PendingDeprecationWarning",
+    "error::ResourceWarning",
+    "error::RuntimeWarning",  # naive datetimes under USE_TZ
+    "error::pytest.PytestUnraisableExceptionWarning",  # a ResourceWarning raised in __del__ arrives as this
+]
+
+[tool.ruff]
+line-length = 120
+extend-exclude = ["**/migrations/**"]
+
+[tool.ruff.lint]
+extend-ignore = ["RUF012"]  # Django declares list_display etc. as mutable class attributes
