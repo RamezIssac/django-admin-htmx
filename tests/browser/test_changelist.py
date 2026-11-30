@@ -1,21 +1,11 @@
 from playwright.sync_api import expect
 
+from tests.browser.conftest import MESSAGES
 from tests.conftest import DELIVERIES, SALES
 from tests.testapp.admin import site
 from tests.testapp.models import Delivery, Sales
 
-MESSAGES = "#admin-htmx-messages"
 ROWS = "#result_list tbody tr"
-
-
-def run_action(admin, name, rows=2):
-    """Tick the first ``rows`` rows, choose action ``name``, press Run and return the ticked primary keys."""
-    boxes = admin.page.locator("tr input.action-select").all()[:rows]
-    for box in boxes:
-        box.check()
-    admin.page.select_option("select[name=action]", name)
-    admin.page.click("button[name=index]")
-    return [box.get_attribute("value") for box in boxes]
 
 
 def test_a8_sort_filter_page_search_and_date_hierarchy(admin):
@@ -43,7 +33,7 @@ def test_a8_action_runs_in_place(admin):
     """A8: an action returning None refreshes the region with its message."""
     admin.goto(SALES)
     picked = []
-    admin.swap(lambda: picked.extend(run_action(admin, "mark_posted")))
+    admin.swap(lambda: picked.extend(admin.run_action("mark_posted")))
     expect(admin.page.locator(MESSAGES)).to_have_text("2 posted.")
     assert admin.kept
     assert Sales.objects.filter(pk__in=picked, status="posted").count() == 2
@@ -110,7 +100,7 @@ def test_a9_native_action_downloads_the_file(admin):
     """A9: an action listed in htmx_native_actions submits as a page request and downloads its file."""
     admin.goto(SALES)
     with admin.page.expect_download() as download:
-        run_action(admin, "export_csv")
+        admin.run_action("export_csv")
     assert download.value.suggested_filename == "sales.csv"
 
 
@@ -118,7 +108,7 @@ def test_a9_unlisted_file_action_shows_a_notice(admin, monkeypatch):
     """A9: a file-returning action not listed leaves the page intact and names the setting."""
     monkeypatch.setattr(site.get_model_admin(Sales), "htmx_native_actions", ())
     admin.goto(SALES)
-    run_action(admin, "export_csv")
+    admin.run_action("export_csv")
     expect(admin.page.locator(f"{MESSAGES} li.warning")).to_contain_text("htmx_native_actions")
     expect(admin.page.locator(ROWS)).to_have_count(100)
     assert admin.kept
@@ -128,7 +118,7 @@ def test_a9_rendered_action_page_replaces_the_document(admin):
     """A9: an action returning a rendered page replaces the document, and its form completes the action."""
     admin.goto(SALES)
     page = admin.page
-    picked = run_action(admin, "confirm_page")
+    picked = admin.run_action("confirm_page")
     page.get_by_text("Set 2 sales back to draft?").wait_for()
     with page.expect_navigation():
         page.click("input[value=Confirm]")

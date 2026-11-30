@@ -8,6 +8,8 @@ os.environ.setdefault("DJANGO_ALLOW_ASYNC_UNSAFE", "true")  # the Playwright syn
 
 from tests.testapp.seed import seed
 
+MESSAGES = "#admin-htmx-messages"
+
 
 @pytest.fixture(scope="session")
 def base_url(live_server):
@@ -49,6 +51,15 @@ class Browser:
         )
         act()
         self.page.evaluate("window.__settled")
+
+    def run_action(self, name, rows=2):
+        """Tick the first ``rows`` rows, choose action ``name``, press Run and return the ticked primary keys."""
+        boxes = self.page.locator("tr input.action-select").all()[:rows]
+        for box in boxes:
+            box.check()
+        self.page.select_option("select[name=action]", name)
+        self.page.click("button[name=index]")
+        return [box.get_attribute("value") for box in boxes]
 
     @property
     def kept(self):

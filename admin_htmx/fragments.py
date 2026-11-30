@@ -8,11 +8,13 @@ from django.template.response import TemplateResponse
 from django.utils.cache import patch_vary_headers
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
-from django_htmx.http import HttpResponseClientRedirect
+from django_htmx.http import HttpResponseClientRedirect, push_url, reselect, reswap, retarget
 from render_block import BlockNotFound, render_block_to_string
 
 ANSWER_HEADER = "X-Admin-Htmx"
 MESSAGES_SLOT = "admin-htmx-messages"
+DIALOG_BODY = "admin-htmx-dialog-body"
+DIALOG_CONTENT = "admin-htmx-dialog-content"
 
 
 def wants_fragment(request):
@@ -42,6 +44,19 @@ def content(response, request):
     html = render_block(response, request, "content")
     response.content = messages_slot(response, request) + html
     response[ANSWER_HEADER] = "content"
+
+
+def dialog(response, request):
+    """Dialog answer: the messages slot, then the ``content`` block wrapped and retargeted into the dialog."""
+    html = render_block(response, request, "content")
+    title = response.context_data.get("title", "")
+    wrapped = format_html('<div id="{}" data-title="{}">{}</div>', DIALOG_CONTENT, title, html)
+    response.content = messages_slot(response, request) + wrapped
+    response[ANSWER_HEADER] = "dialog"
+    retarget(response, f"#{DIALOG_BODY}")
+    reselect(response, f"#{DIALOG_CONTENT}")
+    reswap(response, "innerHTML")
+    push_url(response, False)
 
 
 def respond(request, response, answer=None, *, follow_same_page=False):

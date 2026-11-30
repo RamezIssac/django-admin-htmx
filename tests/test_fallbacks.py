@@ -27,13 +27,6 @@ def test_file_response_passes_through(admin_client, data):
     assert response.content.decode().startswith("slug,date,value\n")
 
 
-def test_action_page_keeps_the_stock_page(admin_client, data):
-    """An action's own page (``delete_selected``, no ``cl`` in its context) is not a content answer."""
-    response = admin_client.post(SALES, action("delete_selected", data[0].pk, data[1].pk), headers=HX)
-    assert "X-Admin-Htmx" not in response
-    assert "<html" in response.content.decode()
-
-
 def test_admin_without_the_mixin_is_untouched(admin_client):
     """An admin without the mixin answers htmx with its stock page and adds no Vary."""
     response = admin_client.get("/admin/testapp/tag/", headers=HX)

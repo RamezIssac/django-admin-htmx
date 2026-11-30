@@ -3,3 +3,27 @@
   opacity: 0.6;
   transition: opacity 0.2s ease-in;
 }
+
+#admin-htmx-dialog {
+  box-sizing: border-box;
+  width: min(48rem, 92vw);
+  max-height: 90vh;
+  overflow: auto;
+  padding: 1rem 1.25rem;
+  color: inherit;
+  background-color: inherit;
+}
+
+#admin-htmx-dialog::backdrop {
+  background: rgb(0 0 0 / 0.45);
+}
+
+.admin-htmx-close {
+  float: right;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 1.5rem;
+  line-height: 1;
+  cursor: pointer;
+}
