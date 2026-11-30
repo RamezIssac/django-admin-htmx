@@ -1,0 +1,63 @@
+"""Turn a stock admin response into the answer an htmx request asked for."""
+
+from urllib.parse import urlsplit
+
+from django.contrib.admin.options import IS_POPUP_VAR
+from django.http import HttpResponseRedirect
+from django.template.response import TemplateResponse
+from django.utils.cache import patch_vary_headers
+from django.utils.html import format_html
+from django.utils.safestring import mark_safe
+from django_htmx.http import HttpResponseClientRedirect
+from render_block import BlockNotFound, render_block_to_string
+
+ANSWER_HEADER = "X-Admin-Htmx"
+MESSAGES_SLOT = "admin-htmx-messages"
+
+
+def wants_fragment(request):
+    """An htmx request for part of a page: not a history restore, not a popup window."""
+    htmx = getattr(request, "htmx", None)
+    popup = IS_POPUP_VAR in request.GET or IS_POPUP_VAR in request.POST
+    return bool(htmx) and not htmx.history_restore_request and not popup
+
+
+def render_block(response, request, name):
+    """Block ``name`` of the response's own template, rendered with the response's own context."""
+    context = response.resolve_context(response.context_data)
+    return mark_safe(render_block_to_string(response.template_name, name, context, request))
+
+
+def messages_slot(response, request):
+    """The ``messages`` block as an out-of-band swap into the messages slot; empty when the template lacks it."""
+    try:
+        messages = render_block(response, request, "messages")
+    except BlockNotFound:
+        messages = ""
+    return format_html('<div id="{}" hx-swap-oob="innerHTML">{}</div>', MESSAGES_SLOT, messages)
+
+
+def content(response, request):
+    """Content answer: the messages slot, then the ``content`` block. Raises BlockNotFound without one."""
+    html = render_block(response, request, "content")
+    response.content = messages_slot(response, request) + html
+    response[ANSWER_HEADER] = "content"
+
+
+def respond(request, response, answer=None, *, follow_same_page=False):
+    """The htmx answer for a stock admin response; any other request keeps the stock response.
+
+    ``answer`` renders an unrendered TemplateResponse. A redirect becomes ``HX-Redirect``, unless
+    ``follow_same_page`` and it points to the requested path: the XHR then follows it.
+    """
+    if wants_fragment(request):
+        if isinstance(response, HttpResponseRedirect):
+            if not (follow_same_page and urlsplit(response.url).path in ("", request.path)):
+                response = HttpResponseClientRedirect(response.url)
+        elif answer and isinstance(response, TemplateResponse) and not response.is_rendered:
+            try:
+                answer(response, request)
+            except BlockNotFound:
+                pass  # a template without the block keeps the stock page
+    patch_vary_headers(response, ("HX-Request",))
+    return response

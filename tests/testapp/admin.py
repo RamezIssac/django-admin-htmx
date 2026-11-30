@@ -7,6 +7,8 @@ from django.forms.models import BaseInlineFormSet
 from django.http import HttpResponse
 from django.shortcuts import render
 
+from admin_htmx import HtmxAdminMixin
+
 from .models import Client, Delivery, Sales, SalesItem, Tag
 
 site = admin.AdminSite()
@@ -55,7 +57,7 @@ class SalesItemInline(admin.TabularInline):
 
 
 @admin.register(Client, site=site)
-class ClientAdmin(admin.ModelAdmin):
+class ClientAdmin(HtmxAdminMixin, admin.ModelAdmin):
     """Clients; a client with sales is protected from deletion."""
 
     list_display = ["name", "notes"]
@@ -64,11 +66,11 @@ class ClientAdmin(admin.ModelAdmin):
 
 @admin.register(Tag, site=site)
 class TagAdmin(admin.ModelAdmin):
-    """Tags."""
+    """Tags: an admin without the mixin."""
 
 
 @admin.register(Sales, site=site)
-class SalesAdmin(admin.ModelAdmin):
+class SalesAdmin(HtmxAdminMixin, admin.ModelAdmin):
     """Sales: filters, date hierarchy, search, actions, an inline and a file field."""
 
     form = SalesForm
@@ -79,6 +81,7 @@ class SalesAdmin(admin.ModelAdmin):
     search_fields = ["slug", "client__name"]
     readonly_fields = ["band", "item_total"]
     actions = ["mark_posted", "export_csv", "confirm_page"]
+    htmx_native_actions = ["export_csv"]
 
     @admin.display(description="Band")
     def band(self, obj):
@@ -119,7 +122,7 @@ class SalesAdmin(admin.ModelAdmin):
 
 
 @admin.register(Delivery, site=site)
-class DeliveryAdmin(admin.ModelAdmin):
+class DeliveryAdmin(HtmxAdminMixin, admin.ModelAdmin):
     """Deliveries, edited in the changelist with a date and an autocomplete field."""
 
     list_display = ["__str__", "sales", "due", "delivered"]
@@ -129,10 +132,12 @@ class DeliveryAdmin(admin.ModelAdmin):
 
 
 @admin.register(User, site=site)
-class UserAdmin(auth_admin.UserAdmin):
+class UserAdmin(HtmxAdminMixin, auth_admin.UserAdmin):
     """The auth user admin: groups and permissions use ``filter_horizontal``."""
 
 
 @admin.register(Group, site=site)
-class GroupAdmin(auth_admin.GroupAdmin):
-    """The auth group admin."""
+class GroupAdmin(HtmxAdminMixin, auth_admin.GroupAdmin):
+    """The auth group admin, with htmx switched off."""
+
+    htmx_enabled = False
