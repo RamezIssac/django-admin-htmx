@@ -131,6 +131,33 @@
     }
   });
 
+  // an errors answer (theme contract C3): clear the old errors, fill the named slots, create the missing ones
+  const SLOTS = '[id^="errors-"]';
+  const ROW = ".form-row, td";
+  const main = () => document.querySelector(MAIN);
+  document.body.addEventListener("admin-htmx:errors", function () {
+    main().querySelectorAll(SLOTS).forEach((slot) => slot.replaceChildren());
+    main().querySelectorAll(".admin-htmx-errors").forEach((row) => row.classList.remove("errors", "admin-htmx-errors"));
+  });
+
+  // a slot the theme does not print goes next to the element the server names, else to the top of the form
+  document.body.addEventListener("htmx:oobErrorNoTarget", function (evt) {
+    const slot = evt.detail.content;
+    if (!slot.matches(SLOTS)) return;
+    const anchor = slot.dataset.anchor && document.getElementById(slot.dataset.anchor);
+    (anchor ? anchor.closest(ROW) || anchor : main().querySelector("form")).prepend(slot);
+  });
+
+  document.body.addEventListener("htmx:afterSwap", function (evt) {
+    if (evt.detail.xhr.getResponseHeader("X-Admin-Htmx") !== "errors") return;
+    const filled = [...main().querySelectorAll(SLOTS)].filter((slot) => slot.childElementCount);
+    filled.forEach((slot) => {
+      const row = slot.closest(ROW);
+      if (row && !row.classList.contains("errors")) row.classList.add("errors", "admin-htmx-errors");
+    });
+    if (filled.length) filled[0].scrollIntoView({ block: "center" });
+  });
+
   // stock initialisers add document and window listeners on every call: the next swap removes them
   let region = new AbortController();
   function scoped(init) {

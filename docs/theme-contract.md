@@ -6,11 +6,12 @@ What an admin theme provides for django-admin-htmx. The stock Django admin theme
 |---|---|---|---|
 | C1 | `#content-main` is the root element of the `content` block on the changelist and change form pages | yes | links and forms outside `#content-main` stay normal page requests |
 | C2 | `#admin-htmx-messages` wraps the output of the `messages` block | no | the script creates it before `#content`, else before `#content-main`, and moves an existing `ul.messagelist` into it |
+| C3 | The element that prints a field's errors has `id="errors-{{ field.field.html_name }}"`; the element that prints the form's non-field errors has `id="errors-__all__"` | no | the script places the slot as the first child of the closest `.form-row` or `td` of the element the server names (the field, an inline row's first visible field), in `#{prefix}-group` for a formset's own errors, else at the top of the form |
 | C4 | Theme scripts initialise widgets inside `#content-main` on the `htmx:load` event whose target is `#content-main` | n/a | widgets in swapped changelist content stay uninitialised |
 | C5 | The changelist keeps the ids the admin's own `actions.js` needs: `#result_list`, `#changelist-form`, `#action-toggle`, `input.action-select` | yes | row selection breaks with or without htmx |
 
-C2 puts the id on the element that already prints the messages: one place in the theme's template defines where
-they appear, for page loads and for fragments.
+C2 and C3 put the id on the element that already prints the messages or errors: one place in the theme's template
+defines where they appear, for page loads and for fragments.
 
 Note: re-initialise theme widgets on `htmx:load` for `#content-main`, not only on `DOMContentLoaded`, because a swapped
 changelist arrives after the page has loaded.

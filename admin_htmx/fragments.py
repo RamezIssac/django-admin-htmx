@@ -3,18 +3,20 @@
 from urllib.parse import urlsplit
 
 from django.contrib.admin.options import IS_POPUP_VAR
+from django.core.exceptions import NON_FIELD_ERRORS
 from django.http import HttpResponseRedirect
 from django.template.response import TemplateResponse
 from django.utils.cache import patch_vary_headers
-from django.utils.html import format_html
+from django.utils.html import format_html, format_html_join
 from django.utils.safestring import mark_safe
-from django_htmx.http import HttpResponseClientRedirect, push_url, reselect, reswap, retarget
+from django_htmx.http import HttpResponseClientRedirect, push_url, reselect, reswap, retarget, trigger_client_event
 from render_block import BlockNotFound, render_block_to_string
 
 ANSWER_HEADER = "X-Admin-Htmx"
 MESSAGES_SLOT = "admin-htmx-messages"
 DIALOG_BODY = "admin-htmx-dialog-body"
 DIALOG_CONTENT = "admin-htmx-dialog-content"
+ERRORS_EVENT = "admin-htmx:errors"
 
 
 def wants_fragment(request):
@@ -22,6 +24,11 @@ def wants_fragment(request):
     htmx = getattr(request, "htmx", None)
     popup = IS_POPUP_VAR in request.GET or IS_POPUP_VAR in request.POST
     return bool(htmx) and not htmx.history_restore_request and not popup
+
+
+def context(response):
+    """The response's template context; empty for a response without one."""
+    return getattr(response, "context_data", None) or {}
 
 
 def render_block(response, request, name):
@@ -57,6 +64,36 @@ def dialog(response, request):
     reselect(response, f"#{DIALOG_CONTENT}")
     reswap(response, "innerHTML")
     push_url(response, False)
+
+
+def form_errors(context):
+    """``(slot, anchor, ErrorList)`` for every error of a change form: the main form, then each inline formset.
+
+    A field's slot is its HTML name, non-field errors use ``__all__`` with the form's prefix. The anchor is the id of
+    the element the error belongs next to: the field, a row's first visible field, the inline group, or none.
+    """
+    forms = [context["adminform"].form]
+    for inline in context["inline_admin_formsets"]:
+        formset = inline.formset
+        if errors := formset.non_form_errors():
+            yield formset.add_prefix(NON_FIELD_ERRORS), f"{formset.prefix}-group", errors
+        forms.extend(formset.forms)
+    for form in forms:
+        first = next(iter(form.visible_fields()), None)
+        for name, errors in form.errors.items():
+            field = form[name] if name != NON_FIELD_ERRORS else first if form.prefix else None
+            yield form.add_prefix(name), field.id_for_label if field else "", errors
+
+
+def errors(response, request):
+    """Errors answer: one out-of-band element per error and nothing else; the form on the page stays as typed."""
+    slots = form_errors(response.context_data)
+    html = '<div id="errors-{}" data-anchor="{}" hx-swap-oob="innerHTML">{}</div>'
+    response.content = format_html_join("", html, slots)
+    response[ANSWER_HEADER] = "errors"
+    reswap(response, "none")
+    push_url(response, False)
+    trigger_client_event(response, ERRORS_EVENT)
 
 
 def respond(request, response, answer=None, *, follow_same_page=False):
