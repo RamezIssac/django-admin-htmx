@@ -10,4 +10,7 @@
   browser as a page (D8).
 - `admin_htmx.js`: document-level click and submit listeners, history reloads on Back (D4, D7), stock widgets
   re-initialised after a swap, `htmx_native_actions` for file downloads (D9).
+- Dialogs: the delete confirmation, the object history and action pages (`delete_selected`) answer with the
+  `content` block retargeted into a `<dialog>` (D3); a confirmed delete answers with `HX-Redirect` (D6). The change
+  form's Delete and History links open the dialog; `data-admin-htmx="dialog"` opts other links in.
 - `scripts/measure_fragments.py`, `examples/demo`, `docs/DESIGN.md`, `docs/DECISIONS.md`, `docs/theme-contract.md`.

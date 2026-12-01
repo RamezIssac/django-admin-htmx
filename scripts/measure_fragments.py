@@ -50,8 +50,13 @@ def measure(request, headers):
 
 def interactions(client):
     """``(label, request)`` pairs; each request takes the extra headers and returns a response."""
+    sales = "/admin/testapp/sales/"
+    selected = {"action": "delete_selected", "index": "0", "_selected_action": [1, 2, 3]}
     return [
-        ("Changelist (q=S, 100 rows)", lambda headers: client.get("/admin/testapp/sales/?q=S&p=1", headers=headers)),
+        ("Changelist (q=S, 100 rows)", lambda headers: client.get(f"{sales}?q=S&p=1", headers=headers)),
+        ("Delete confirmation (dialog)", lambda headers: client.get(f"{sales}1/delete/", headers=headers)),
+        ("delete_selected confirmation (dialog)", lambda headers: client.post(sales, selected, headers=headers)),
+        ("History (dialog)", lambda headers: client.get(f"{sales}1/history/", headers=headers)),
     ]
 
 

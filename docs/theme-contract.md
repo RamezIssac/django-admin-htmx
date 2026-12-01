@@ -23,6 +23,12 @@ document.addEventListener("htmx:load", (event) => {
 });
 ```
 
-## Opting out
+## Opting out and in
 
-`data-admin-htmx="off"` on a link, a form or any ancestor keeps it a normal page request.
+| Attribute | On | Effect |
+|---|---|---|
+| `data-admin-htmx="off"` | a link, a form or any ancestor | a normal page request |
+| `data-admin-htmx="dialog"` | a link or any ancestor | the answer opens in the dialog (any admin view the mixin answers with a dialog) |
+
+The stock `a.deletelink` and `a.historylink` (the change form's Delete and History links) open in the dialog with no
+attribute.

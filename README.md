@@ -8,7 +8,8 @@ the page that changed, from the active theme's own templates.
 ## Status
 
 Alpha (`0.1.0a1`, unreleased). Changelist work (filter, search, sort, paging, date hierarchy, actions, list_editable
-save) happens without a page load.
+save) happens without a page load. Delete confirmations, action pages such as `delete_selected` and the object history
+open in a dialog.
 
 ## Requirements
 
@@ -39,6 +40,7 @@ class SalesAdmin(HtmxAdminMixin, admin.ModelAdmin):
 | `htmx_native_actions` | `()` | action names submitted as a normal page request (actions that return a file) |
 | `ADMIN_HTMX["HTMX_SCRIPT"]` | `"django_htmx/htmx-2.min.js"` | static path of htmx 2; `None` when the admin pages load it themselves |
 | `data-admin-htmx="off"` | | on a link, a form or an ancestor: a normal page request |
+| `data-admin-htmx="dialog"` | | on a link or an ancestor: the answer opens in the dialog |
 
 Note: list file-returning actions in `htmx_native_actions`, not left to the default, because an XHR response cannot
 become a browser download.

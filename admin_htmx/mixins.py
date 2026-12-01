@@ -17,14 +17,23 @@ class HtmxAdminMixin:
         return fragments.respond(request, response, answer, follow_same_page=follow_same_page)
 
     def changelist_view(self, request, extra_context=None):
-        """The changelist; an action's own page (no ``cl`` in its context) keeps the stock response."""
+        """The changelist; an action's own page (no ``cl`` in its context) opens in the dialog."""
         response = super().changelist_view(request, extra_context)
         listed = "cl" in (getattr(response, "context_data", None) or {})
-        return self.htmx_respond(request, response, fragments.content if listed else None, follow_same_page=True)
+        answer = fragments.content if listed else fragments.dialog
+        return self.htmx_respond(request, response, answer, follow_same_page=True)
 
     def changeform_view(self, request, object_id=None, form_url="", extra_context=None):
         """The add and change form: a saved form answers with ``HX-Redirect``."""
         return self.htmx_respond(request, super().changeform_view(request, object_id, form_url, extra_context))
+
+    def delete_view(self, request, object_id, extra_context=None):
+        """The delete confirmation opens in the dialog; the deletion answers with ``HX-Redirect``."""
+        return self.htmx_respond(request, super().delete_view(request, object_id, extra_context), fragments.dialog)
+
+    def history_view(self, request, object_id, extra_context=None):
+        """The object history opens in the dialog."""
+        return self.htmx_respond(request, super().history_view(request, object_id, extra_context), fragments.dialog)
 
     @property
     def media(self):

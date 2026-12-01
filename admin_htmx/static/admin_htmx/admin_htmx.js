@@ -6,7 +6,9 @@
 
   const MAIN = "#content-main";
   const SLOT = "admin-htmx-messages";
+  const DIALOG = "admin-htmx-dialog";
   const OFF = '[data-admin-htmx="off"]';
+  const DIALOG_LINKS = '[data-admin-htmx="dialog"], a.deletelink, a.historylink';
   const nativeActions = (options.nativeActions || "").split(",").filter(Boolean);
 
   htmx.config.historyCacheSize = 0;
@@ -14,6 +16,7 @@
   htmx.config.includeIndicatorStyles = false;
   htmx.config.allowEval = false;
   document.body.setAttribute("hx-sync", "this:replace");
+  document.body.setAttribute("hx-history", "false"); // skips the body snapshot htmx takes before each URL push
 
   // the messages slot (theme contract C2): created when the theme has none
   if (!document.getElementById(SLOT)) {
@@ -24,8 +27,29 @@
     if (list) slot.append(list);
   }
 
-  function samePage(url) {
-    return url.origin === location.origin && url.pathname === location.pathname;
+  // the dialog that holds confirmations, action pages and history (answers marked "dialog")
+  const dialog = document.createElement("dialog");
+  dialog.id = DIALOG;
+  const closer = dialog.appendChild(document.createElement("button"));
+  closer.type = "button";
+  closer.className = "admin-htmx-close";
+  closer.textContent = "\u00d7";
+  closer.setAttribute("aria-label", (window.gettext || String)("Close"));
+  closer.addEventListener("click", () => dialog.close());
+  const dialogBody = dialog.appendChild(document.createElement("div"));
+  dialogBody.id = `${DIALOG}-body`;
+  dialog.addEventListener("close", () => dialogBody.replaceChildren());
+  document.body.append(dialog);
+  let dialogUrl = location.href;
+
+  // links and forms inside the dialog belong to the URL that rendered it, not to the page behind it
+  function pageOf(el) {
+    return new URL(dialog.contains(el) ? dialogUrl : location.href);
+  }
+
+  function samePage(url, el) {
+    const page = pageOf(el);
+    return url.origin === page.origin && url.pathname === page.pathname;
   }
 
   function send(verb, url, source, values) {
@@ -42,19 +66,25 @@
   document.addEventListener("click", function (evt) {
     const a = evt.target.closest("a[href]");
     if (!a || evt.defaultPrevented || evt.button || evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.altKey) return;
+    if (dialog.contains(a) && a.matches(".cancel-link")) {
+      evt.preventDefault();
+      dialog.close();
+      return;
+    }
     if (a.target || a.hasAttribute("download") || a.getAttribute("href").startsWith("#") || a.closest(OFF)) return;
-    const url = new URL(a.href);
-    if (!samePage(url) || !a.closest(MAIN)) return;
+    const url = new URL(a.getAttribute("href"), pageOf(a));
+    const inPlace = samePage(url, a) && a.closest(`${MAIN}, #${DIALOG}`);
+    if (!inPlace && !a.closest(DIALOG_LINKS)) return;
     evt.preventDefault();
     send("GET", url.href, a);
   });
 
   document.addEventListener("submit", function (evt) {
     const form = evt.target;
-    if (evt.defaultPrevented || !form.closest(MAIN) || form.closest(OFF)) return;
+    if (evt.defaultPrevented || !form.closest(`${MAIN}, #${DIALOG}`) || form.closest(OFF)) return;
     // getAttribute: the changelist form has a field named "action", which shadows form.action
-    const url = new URL(form.getAttribute("action") || "", location.href);
-    if (!samePage(url) || nativeAction(form, evt.submitter)) return;
+    const url = new URL(form.getAttribute("action") || "", pageOf(form));
+    if (!samePage(url, form) || nativeAction(form, evt.submitter)) return;
     evt.preventDefault();
     const verb = (form.getAttribute("method") || "get").toUpperCase();
     if (verb === "GET") url.search = "";
@@ -144,8 +174,16 @@
     if ($ && $.fn.djangoAdminSelect2) $(root).find(".admin-autocomplete").not("[name*=__prefix__]").djangoAdminSelect2();
   }
 
+  document.body.addEventListener("htmx:afterSwap", function (evt) {
+    if (evt.detail.target !== dialogBody) return;
+    dialogUrl = new URL(evt.detail.pathInfo.responsePath, location.href).href;
+    dialog.setAttribute("aria-label", dialogBody.querySelector(`#${DIALOG}-content`).dataset.title);
+    if (!dialog.open) dialog.showModal();
+  });
+
   htmx.onLoad(function (root) {
     if (!root.matches || !root.matches(MAIN)) return;
+    dialog.close();
     if (root.getBoundingClientRect().top < 0) root.scrollIntoView();
     reinitialise(root);
   });
