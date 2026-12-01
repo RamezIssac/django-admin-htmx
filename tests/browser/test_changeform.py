@@ -65,3 +65,18 @@ def test_a20_filter_horizontal_choices_survive_an_error_and_save(admin):
     with page.expect_navigation():
         page.click("[name=_save]")
     assert set(user.groups.values_list("name", flat=True)) == {"buyers", "auditors"}
+
+
+def test_errors_answer_logs_no_console_error(admin, data):
+    """The first errors answer on the stock theme, whose slots the script creates, leaves the console clean."""
+    page = admin.page
+    errors = []
+    page.on("console", lambda message: errors.append(message.text) if message.type == "error" else None)
+    admin.goto(f"{SALES}{data[0].pk}/change/")
+    page.select_option("#id_client", "")
+    page.fill("#id_date", "no")
+    page.fill("#id_items-0-quantity", "-5")
+    admin.swap(lambda: page.click("[name=_save]"))
+    expect(page.locator("#errors-client")).to_have_text("This field is required.")
+    expect(page.locator("#errors-items-0-quantity")).not_to_be_empty()
+    assert errors == []

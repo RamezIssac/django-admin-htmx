@@ -131,7 +131,7 @@
     }
   });
 
-  // an errors answer (theme contract C3): clear the old errors, fill the named slots, create the missing ones
+  // an errors answer (theme contract C3): clear the old errors, create the missing slots, fill them
   const SLOTS = '[id^="errors-"]';
   const ROW = ".form-row, td";
   const main = () => document.querySelector(MAIN);
@@ -140,12 +140,18 @@
     main().querySelectorAll(".admin-htmx-errors").forEach((row) => row.classList.remove("errors", "admin-htmx-errors"));
   });
 
-  // a slot the theme does not print goes next to the element the server names, else to the top of the form
-  document.body.addEventListener("htmx:oobErrorNoTarget", function (evt) {
-    const slot = evt.detail.content;
-    if (!slot.matches(SLOTS)) return;
-    const anchor = slot.dataset.anchor && document.getElementById(slot.dataset.anchor);
-    (anchor ? anchor.closest(ROW) || anchor : main().querySelector("form")).prepend(slot);
+  // before htmx places the answer: a slot the theme does not print goes next to the element the server names
+  document.body.addEventListener("htmx:beforeSwap", function (evt) {
+    if (evt.detail.xhr.getResponseHeader("X-Admin-Htmx") !== "errors") return;
+    const answer = document.createElement("template");
+    answer.innerHTML = evt.detail.serverResponse;
+    answer.content.querySelectorAll(SLOTS).forEach((error) => {
+      if (document.getElementById(error.id)) return;
+      const slot = document.createElement("div");
+      slot.id = error.id;
+      const anchor = error.dataset.anchor && document.getElementById(error.dataset.anchor);
+      (anchor ? anchor.closest(ROW) || anchor : main().querySelector("form")).prepend(slot);
+    });
   });
 
   document.body.addEventListener("htmx:afterSwap", function (evt) {
