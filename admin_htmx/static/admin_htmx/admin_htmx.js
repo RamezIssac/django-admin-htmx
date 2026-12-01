@@ -72,19 +72,30 @@
     document.getElementById(SLOT).replaceChildren(list);
   }
 
+  // the page a POST answered with gets its own history entry, as after a native submit: Back reloads the list
+  function showPage(url, html) {
+    history.pushState({ adminHtmx: "page" }, "", url);
+    const page = location.href;
+    document.open();
+    document.write(html);
+    document.close();
+    window.addEventListener("popstate", function (evt) {
+      const fragment = location.href !== page && location.href.split("#")[0] === page.split("#")[0];
+      if (!fragment && !(evt.state && evt.state.adminHtmx)) location.reload();
+    });
+  }
+
   // an answer without X-Admin-Htmx is a whole page or a file: let the browser have it
   document.body.addEventListener("htmx:beforeSwap", function (evt) {
     const xhr = evt.detail.xhr;
     if (evt.detail.requestConfig.headers["HX-Target"] !== MAIN.slice(1) || xhr.getResponseHeader("X-Admin-Htmx")) {
       return;
     }
-    evt.detail.shouldSwap = false;
+    evt.preventDefault(); // htmx neither swaps nor logs the status of an answer handled here
     if (evt.detail.requestConfig.verb === "get") {
       location.assign(xhr.responseURL);
     } else if ((xhr.getResponseHeader("Content-Type") || "").startsWith("text/html")) {
-      document.open();
-      document.write(xhr.responseText);
-      document.close();
+      showPage(xhr.responseURL, xhr.responseText);
     } else {
       notice("The server answered with a file, which was not saved. List this action in htmx_native_actions.");
     }

@@ -80,7 +80,7 @@ class SalesAdmin(HtmxAdminMixin, admin.ModelAdmin):
     date_hierarchy = "date"
     search_fields = ["slug", "client__name"]
     readonly_fields = ["band", "item_total"]
-    actions = ["mark_posted", "export_csv", "confirm_page"]
+    actions = ["mark_posted", "export_csv", "confirm_page", "fail"]
     htmx_native_actions = ["export_csv"]
 
     @admin.display(description="Band")
@@ -119,6 +119,11 @@ class SalesAdmin(HtmxAdminMixin, admin.ModelAdmin):
             return None
         context = {**self.admin_site.each_context(request), "queryset": queryset, "checkbox": ACTION_CHECKBOX_NAME}
         return render(request, "testapp/confirm_page.html", context)
+
+    @admin.action(description="Raise an error")
+    def fail(self, request, queryset):
+        """Raises: the server answers with its 500 page."""
+        raise RuntimeError("the fail action always raises")
 
 
 @admin.register(Delivery, site=site)

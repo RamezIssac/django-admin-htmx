@@ -45,7 +45,7 @@ The script reads its options from its own tag (`data-native-actions`, comma-sepa
 | S8 | A changelist submit with the `index` (Run) button whose action is in `data-native-actions` is left to the browser |
 | S11 | After a swap of `#content-main`: scroll it into view when its top is above the viewport, then S12 |
 | S12 | Re-runs the stock initialisers the swapped region needs: `window.Actions` for row selection, `admin/js/filters.js` for the filters' collapse state, `DateTimeShortcuts.init()` for date and time fields, `djangoAdminSelect2()` for autocomplete fields. The document and window listeners they add, and the calendar and clock boxes, last until the next swap |
-| S14 | An answer without `X-Admin-Htmx` to a request of the script is not swapped: GET navigates to the response URL, another verb with an HTML body replaces the document, any other body shows a notice naming `htmx_native_actions`. Applies to error statuses too |
+| S14 | An answer without `X-Admin-Htmx` to a request of the script is not swapped, and htmx logs nothing for it: GET navigates to the response URL, another verb with an HTML body replaces the document in a new history entry (Back reloads the previous address, as after a native submit), any other body shows a notice naming `htmx_native_actions`. Applies to error statuses too |
 
 The stylesheet (`admin_htmx/static/admin_htmx/admin_htmx.css`) dims `#content-main` while a request from inside it is
 in flight. It sets no theme colours.
