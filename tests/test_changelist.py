@@ -3,9 +3,10 @@ import re
 import pytest
 from django.test import override_settings
 
-from tests.conftest import DELIVERIES, HX, SALES, action
+from tests.conftest import DELIVERIES, HX, SALES
 from tests.testapp.admin import site
 from tests.testapp.models import Sales
+from tests.testapp.seed import action
 
 ROW = 'name="_selected_action"'
 

@@ -13,4 +13,7 @@
 - Dialogs: the delete confirmation, the object history and action pages (`delete_selected`) answer with the
   `content` block retargeted into a `<dialog>` (D3); a confirmed delete answers with `HX-Redirect` (D6). The change
   form's Delete and History links open the dialog; `data-admin-htmx="dialog"` opts other links in.
+- Errors answers: an invalid add or change form answers with one out-of-band element per error and nothing else (D5).
+  The page keeps the form as typed; the script clears the previous errors and creates the slots a theme does not
+  provide (theme contract C3).
 - `scripts/measure_fragments.py`, `examples/demo`, `docs/DESIGN.md`, `docs/DECISIONS.md`, `docs/theme-contract.md`.

@@ -1,6 +1,7 @@
 import pytest
 
-from tests.conftest import HX, SALES, action
+from tests.conftest import HX, SALES
+from tests.testapp.seed import action
 
 pytestmark = pytest.mark.usefixtures("data")
 

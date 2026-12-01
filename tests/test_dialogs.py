@@ -1,8 +1,9 @@
 import pytest
 from django.contrib.auth.models import Permission, User
 
-from tests.conftest import HX, SALES, action
+from tests.conftest import HX, SALES
 from tests.testapp.models import Client, Sales
+from tests.testapp.seed import action
 
 DIALOG_HEADERS = {
     "X-Admin-Htmx": "dialog",

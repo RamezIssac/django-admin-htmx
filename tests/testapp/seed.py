@@ -1,4 +1,4 @@
-"""Sample data for the tests, the demo and the measurement script."""
+"""Sample data and form posts for the tests, the demo and the measurement script."""
 
 import datetime
 from decimal import Decimal
@@ -31,3 +31,17 @@ def seed(clients=300, sales=250, items=10, deliveries=30):
         Delivery(sales=sales_rows[i % sales], due=start + datetime.timedelta(days=i)) for i in range(deliveries)
     )
     return sales_rows
+
+
+def action(name, *pks, **extra):
+    """POST data that runs action ``name`` on the sales ``pks`` with the Run button."""
+    return {"action": name, "index": "0", "_selected_action": pks, **extra}
+
+
+def sales_form(client_pk, *items, **fields):
+    """POST data for the sales add or change form: main fields, then one inline row per ``(product, qty, price)``."""
+    data = {"slug": "S-900", "date": "2025-03-01", "client": client_pk, "status": "draft", "value": "10", **fields}
+    data |= {"items-TOTAL_FORMS": len(items), "items-INITIAL_FORMS": 0}
+    for i, (product, quantity, price) in enumerate(items):
+        data |= {f"items-{i}-product": product, f"items-{i}-quantity": quantity, f"items-{i}-price": price}
+    return data

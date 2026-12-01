@@ -28,7 +28,7 @@ from django.db import connection
 from django.test import Client
 from django.test.utils import CaptureQueriesContext, setup_test_environment
 
-from tests.testapp.seed import seed
+from tests.testapp.seed import action, sales_form, seed
 
 RUNS = 30
 HX = {"HX-Request": "true"}
@@ -51,9 +51,14 @@ def measure(request, headers):
 def interactions(client):
     """``(label, request)`` pairs; each request takes the extra headers and returns a response."""
     sales = "/admin/testapp/sales/"
-    selected = {"action": "delete_selected", "index": "0", "_selected_action": [1, 2, 3]}
+    selected = action("delete_selected", 1, 2, 3)
+    invalid = sales_form(1, ("A", -5, 1), slug="bad", date="no")
     return [
         ("Changelist (q=S, 100 rows)", lambda headers: client.get(f"{sales}?q=S&p=1", headers=headers)),
+        (
+            "Invalid change form, 3 errors (errors)",
+            lambda headers: client.post(f"{sales}1/change/", invalid, headers=headers),
+        ),
         ("Delete confirmation (dialog)", lambda headers: client.get(f"{sales}1/delete/", headers=headers)),
         ("delete_selected confirmation (dialog)", lambda headers: client.post(sales, selected, headers=headers)),
         ("History (dialog)", lambda headers: client.get(f"{sales}1/history/", headers=headers)),

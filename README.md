@@ -9,7 +9,8 @@ the page that changed, from the active theme's own templates.
 
 Alpha (`0.1.0a1`, unreleased). Changelist work (filter, search, sort, paging, date hierarchy, actions, list_editable
 save) happens without a page load. Delete confirmations, action pages such as `delete_selected` and the object history
-open in a dialog.
+open in a dialog. An invalid add or change form answers with its errors only, placed at their fields; the form keeps
+what was typed, added inline rows, selected files and widget state.
 
 ## Requirements
 

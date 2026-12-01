@@ -19,13 +19,23 @@ class HtmxAdminMixin:
     def changelist_view(self, request, extra_context=None):
         """The changelist; an action's own page (no ``cl`` in its context) opens in the dialog."""
         response = super().changelist_view(request, extra_context)
-        listed = "cl" in (getattr(response, "context_data", None) or {})
+        listed = "cl" in fragments.context(response)
         answer = fragments.content if listed else fragments.dialog
         return self.htmx_respond(request, response, answer, follow_same_page=True)
 
     def changeform_view(self, request, object_id=None, form_url="", extra_context=None):
-        """The add and change form: a saved form answers with ``HX-Redirect``."""
-        return self.htmx_respond(request, super().changeform_view(request, object_id, form_url, extra_context))
+        """The add and change form: an invalid POST answers with its errors only, a saved one with ``HX-Redirect``.
+
+        ``_saveasnew`` keeps the stock page: an invalid save-as-new turns the page into an add form.
+        """
+        response = super().changeform_view(request, object_id, form_url, extra_context)
+        if request.method != "POST":
+            answer = fragments.content
+        elif fragments.context(response).get("errors") and "_saveasnew" not in request.POST:
+            answer = fragments.errors
+        else:
+            answer = None
+        return self.htmx_respond(request, response, answer)
 
     def delete_view(self, request, object_id, extra_context=None):
         """The delete confirmation opens in the dialog; the deletion answers with ``HX-Redirect``."""

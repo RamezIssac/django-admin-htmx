@@ -7,11 +7,6 @@ SALES = "/admin/testapp/sales/"
 DELIVERIES = "/admin/testapp/delivery/"
 
 
-def action(name, *pks, **extra):
-    """POST data that runs action ``name`` on the sales ``pks`` with the Run button."""
-    return {"action": name, "index": "0", "_selected_action": pks, **extra}
-
-
 @pytest.fixture(autouse=True)
 def media_root(settings, tmp_path):
     """Uploaded files go to a temporary folder."""
