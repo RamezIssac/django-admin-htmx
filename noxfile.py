@@ -9,12 +9,14 @@ uvx nox -s tests -- -k checks        # extra args go to pytest
 
 from __future__ import annotations
 
+import os
+
 import nox
 
 nox.needs_version = ">=2025.2.9"
 nox.options.default_venv_backend = "uv"
 nox.options.reuse_venv = "yes"
-nox.options.sessions = ["lint", "tests"]
+nox.options.sessions = ["lint", "tests", "tests_browser"]
 
 PYPROJECT = nox.project.load_toml("pyproject.toml")
 
@@ -39,6 +41,14 @@ def tests(session: nox.Session, django: str) -> None:
     """The test suite on one Django and Python combination."""
     session.install("-e", ".", *nox.project.dependency_groups(PYPROJECT, "dev"), django_spec(django))
     session.run("pytest", "-q", "-rs", *session.posargs)
+
+
+@nox.session(python="3.13")
+def tests_browser(session: nox.Session) -> None:
+    """The browser tests on the newest Django, in Chromium; CI also installs Chromium's system libraries."""
+    session.install("-e", ".", *nox.project.dependency_groups(PYPROJECT, "dev", "browser"), django_spec("6.1"))
+    session.run("playwright", "install", *(["--with-deps"] if os.environ.get("CI") else []), "chromium")
+    session.run("pytest", "-q", "-rs", "tests/browser", *session.posargs)
 
 
 @nox.session(python="3.12")
