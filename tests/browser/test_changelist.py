@@ -1,3 +1,5 @@
+import re
+
 from playwright.sync_api import expect
 
 from tests.browser.conftest import MESSAGES
@@ -54,6 +56,27 @@ def test_a8_list_editable_save_and_widgets_after_a_swap(admin):
     expect(page.locator(MESSAGES)).to_have_text("1 delivery was changed successfully.")
     assert str(Delivery.objects.get(pk=pk).due) == picked
     assert admin.kept
+
+
+def test_a8_answer_updates_the_page_title(admin):
+    """A8: an invalid list_editable save marks the page title with "Error:", the heading stays in place."""
+    admin.goto(DELIVERIES)
+    page = admin.page
+    expect(page).to_have_title("Select delivery to change | Django site admin")
+    page.fill("#id_form-0-due", "not a date")
+    admin.swap(lambda: page.click("input[name=_save]"))
+    expect(page).to_have_title("Error: Select delivery to change | Django site admin")
+    expect(page.locator("h1")).to_have_text("Select delivery to change")
+    assert admin.kept
+
+
+def test_a8_row_link_loads_the_change_form_page(admin):
+    """A8: a row link opens the change form as a page load, with its own title and heading."""
+    admin.goto(SALES)
+    admin.page.locator("#result_list tbody tr a[href*='/change/']").first.click()
+    expect(admin.page).to_have_title(re.compile(r"\| Change sales \| Django site admin$"))
+    expect(admin.page.locator("h1")).to_have_text("Change sales")
+    assert not admin.kept
 
 
 def test_a8_back_reloads_the_previous_url(admin):

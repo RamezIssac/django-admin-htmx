@@ -19,13 +19,13 @@ def test_changelist_renders(admin_client):
 
 
 def test_a1_content_answer(admin_client):
-    """A1: the content block and the messages slot, the CSRF input, the management form and every row."""
+    """A1: the page title, the messages slot and the content block, the CSRF input, the management form, every row."""
     full = admin_client.get(DELIVERIES).content.decode()
     response = admin_client.get(DELIVERIES, headers=HX)
     body = response.content.decode()
     assert response["X-Admin-Htmx"] == "content"
     assert "<html" not in body
-    assert body.startswith('<div id="admin-htmx-messages" hx-swap-oob="innerHTML">')
+    assert body.startswith('<title>Select delivery to change | Django site admin</title><div id="admin-htmx-messages"')
     assert '<div id="content-main">' in body
     assert 'name="csrfmiddlewaretoken"' in body
     assert 'name="form-TOTAL_FORMS"' in body
@@ -33,9 +33,10 @@ def test_a1_content_answer(admin_client):
 
 
 def test_a2_other_requests_get_the_stock_page(admin_client):
-    """A2: no HX-Request, a history restore and a popup each get the full page, unmarked."""
+    """A2: no HX-Request, a boosted request, a history restore and a popup each get the full page, unmarked."""
     for path, headers in [
         (SALES, {}),
+        (SALES, {**HX, "HX-Boosted": "true"}),
         (SALES, {**HX, "HX-History-Restore-Request": "true"}),
         (SALES + "?_popup=1", HX),
     ]:

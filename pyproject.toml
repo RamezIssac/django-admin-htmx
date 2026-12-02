@@ -41,7 +41,7 @@ packages = ["admin_htmx"]
 include = ["/admin_htmx", "/tests", "/docs", "/README.md", "/LICENSE", "/CHANGELOG.md"]
 
 [dependency-groups]
-dev = ["pytest>=8.2", "pytest-django>=4.8"]
+dev = ["pytest>=8.2", "pytest-django>=4.8", "django-jazzy-tabler==0.3.0"]  # jazzy-tabler: the second theme of tests/test_titles.py
 browser = ["pytest-playwright>=0.7"]  # uvx nox -s tests_browser; tests/browser skips without it
 lint = ["ruff==0.17.6", "zizmor==1.33.1"]  # uvx nox -s lint
 
