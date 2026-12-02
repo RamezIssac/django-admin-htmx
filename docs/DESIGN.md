@@ -8,7 +8,7 @@ submits become htmx requests; the server decides what each one gets back.
 
 | Answer | Body | Headers | Used for |
 |---|---|---|---|
-| content | `<div id="admin-htmx-messages" hx-swap-oob="innerHTML">{messages block}</div>{content block}` | `X-Admin-Htmx: content` | changelist filter, search, sort, page, date hierarchy, facets, action result, list_editable save |
+| content | `<title>{title block}</title><div id="admin-htmx-messages" hx-swap-oob="innerHTML">{messages block}</div>{content block}` | `X-Admin-Htmx: content` | changelist filter, search, sort, page, date hierarchy, facets, action result, list_editable save |
 | dialog | the messages slot, then `<div id="admin-htmx-dialog-content" data-title="{context title}">{content block}</div>` | `X-Admin-Htmx: dialog`, `HX-Retarget: #admin-htmx-dialog-body`, `HX-Reselect: #admin-htmx-dialog-content`, `HX-Reswap: innerHTML`, `HX-Push-Url: false` | delete confirmation, action pages (`delete_selected`), object history |
 | errors | one `<div id="errors-{slot}" data-anchor="{element id}" hx-swap-oob="innerHTML">{ErrorList}</div>` per error, nothing else | `X-Admin-Htmx: errors`, `HX-Reswap: none`, `HX-Push-Url: false`, `HX-Trigger: {"admin-htmx:errors": {}}` | invalid add or change form |
 | client redirect | empty | `HX-Redirect: <url>` | saved add or change form, deleted object |
@@ -24,8 +24,12 @@ the main form's non-field errors.
 
 ## Server behaviour
 
-`wants_fragment(request)`: `request.htmx` is truthy, it is not a history restore (`HX-History-Restore-Request`), and
-`_popup` is in neither `request.GET` nor `request.POST`. Any other request gets the stock response.
+`wants_fragment(request)`: `request.htmx` is truthy, it is not boosted (`HX-Boosted`), not a history restore
+(`HX-History-Restore-Request`), and `_popup` is in neither `request.GET` nor `request.POST`. Any other request gets the
+stock response.
+
+The content answer's `<title>` comes from the template's `title` block; htmx copies it into the page head. The page's
+heading sits outside `#content-main` (theme contract C7) and stays in place across content answers.
 
 | View | Stock response | htmx answer |
 |---|---|---|

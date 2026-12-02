@@ -16,4 +16,7 @@
 - Errors answers: an invalid add or change form answers with one out-of-band element per error and nothing else (D5).
   The page keeps the form as typed; the script clears the previous errors and creates the slots a theme does not
   provide (theme contract C3).
+- Page titles: the content answer carries the page's `<title>`, which htmx moves into the page head; a boosted request
+  (`HX-Boosted`) gets the whole page. `tests/test_titles.py` checks `<title>`, the meta tags and the heading of every
+  admin page on the stock theme and django-jazzy-tabler (theme contract C6, C7).
 - `scripts/measure_fragments.py`, `examples/demo`, `docs/DESIGN.md`, `docs/DECISIONS.md`, `docs/theme-contract.md`.

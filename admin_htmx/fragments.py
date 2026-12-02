@@ -20,10 +20,10 @@ ERRORS_EVENT = "admin-htmx:errors"
 
 
 def wants_fragment(request):
-    """An htmx request for part of a page: not a history restore, not a popup window."""
+    """An htmx request for part of a page: not boosted, not a history restore, not a popup window."""
     htmx = getattr(request, "htmx", None)
     popup = IS_POPUP_VAR in request.GET or IS_POPUP_VAR in request.POST
-    return bool(htmx) and not htmx.history_restore_request and not popup
+    return bool(htmx) and not htmx.boosted and not htmx.history_restore_request and not popup
 
 
 def context(response):
@@ -37,19 +37,30 @@ def render_block(response, request, name):
     return mark_safe(render_block_to_string(response.template_name, name, context, request))
 
 
+def optional_block(response, request, name):
+    """Block ``name`` as ``render_block`` gives it; empty when the template lacks it."""
+    try:
+        return render_block(response, request, name)
+    except BlockNotFound:
+        return ""
+
+
 def messages_slot(response, request):
     """The ``messages`` block as an out-of-band swap into the messages slot; empty when the template lacks it."""
-    try:
-        messages = render_block(response, request, "messages")
-    except BlockNotFound:
-        messages = ""
+    messages = optional_block(response, request, "messages")
     return format_html('<div id="{}" hx-swap-oob="innerHTML">{}</div>', MESSAGES_SLOT, messages)
 
 
+def title_tag(response, request):
+    """The ``title`` block as a ``<title>``, which htmx moves into the page head; empty when the template lacks it."""
+    title = optional_block(response, request, "title").strip()
+    return format_html("<title>{}</title>", mark_safe(title)) if title else ""
+
+
 def content(response, request):
-    """Content answer: the messages slot, then the ``content`` block. Raises BlockNotFound without one."""
+    """Content answer: the page title, the messages slot, then the ``content`` block. Raises BlockNotFound without one."""
     html = render_block(response, request, "content")
-    response.content = messages_slot(response, request) + html
+    response.content = title_tag(response, request) + messages_slot(response, request) + html
     response[ANSWER_HEADER] = "content"
 
 
