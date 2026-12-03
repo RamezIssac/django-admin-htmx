@@ -1,0 +1,5 @@
+{
+  "QA601": {
+    "admin_htmx/fragments.py::form_errors": 16
+  }
+}

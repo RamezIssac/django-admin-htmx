@@ -1,0 +1,7 @@
+# qa-gates hooks, pinned to RamezIssac/qa-gates v1. CI runs them in advisory mode, see .github/workflows/qa.yml.
+repos:
+  - repo: https://github.com/RamezIssac/qa-gates
+    rev: v1
+    hooks: [{id: docstrings}, {id: docstring-length}, {id: type-hints}, {id: complexity}, {id: complexity-baseline},
+            {id: positional-args}, {id: size}, {id: hotspots}, {id: comment-blocks}, {id: em-dash},
+            {id: docs-language}, {id: private-names}, {id: single-use}, {id: name-leak}]
