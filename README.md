@@ -7,7 +7,7 @@ the page that changed, from the active theme's own templates.
 
 ## Status
 
-Alpha (`0.1.0a1`, unreleased). Changelist work (filter, search, sort, paging, date hierarchy, actions, list_editable
+Alpha (`0.1.0a1`). Changelist work (filter, search, sort, paging, date hierarchy, actions, list_editable
 save) happens without a page load. Delete confirmations, action pages such as `delete_selected` and the object history
 open in a dialog. An invalid add or change form answers with its errors only, placed at their fields; the form keeps
 what was typed, added inline rows, selected files and widget state.
@@ -18,6 +18,14 @@ what was typed, added inline rows, selected files and widget state.
 - Django 5.2 or 6.1
 - [django-htmx](https://pypi.org/project/django-htmx/) 1.29 or later (middleware and the htmx 2 script)
 - [django-render-block](https://pypi.org/project/django-render-block/) 0.12 or later (renders named template blocks)
+
+## Installation
+
+```bash
+pip install django-admin-htmx==0.1.0a1
+```
+
+Note: pin the version or pass `--pre`, because pip skips alpha releases by default.
 
 ## Usage
 
