@@ -31,6 +31,7 @@ def test_a16_errors_answer(admin_client, data):
     assert response["HX-Push-Url"] == "false"
     assert "admin-htmx:errors" in json.loads(response["HX-Trigger"])
     assert slots(response) == {
+        "errors-__note__": ("", "Please correct the errors below."),
         "errors-date": ("id_date", "Enter a valid date."),
         "errors-__all__": ("", "Slug must start with S-."),
         "errors-items-__all__": ("items-group", "Each product appears once."),
@@ -71,8 +72,14 @@ def test_change_form_get_is_a_content_answer(admin_client, data):
 
 
 def test_a21_errors_answer_is_small(admin_client, data):
-    """A21: the errors answer for 3 errors is under 1,000 bytes."""
+    """A21: the errors answer for 3 errors, the note and one element per error, is under 1,000 bytes."""
     form = sales_form(data[0].client_id, ("A", "-5", "1"), slug="bad", date="no")
     response = admin_client.post(f"{SALES}{data[0].pk}/change/", form, headers=HX)
-    assert len(slots(response)) == 3
+    assert len(slots(response)) == 4
     assert len(response.content) < 1000
+
+
+def test_errors_answer_starts_with_the_note(admin_client, data):
+    """The stock error note comes first, in the singular for one error."""
+    response = admin_client.post(f"{SALES}add/", sales_form(data[0].client_id, date="no"), headers=HX)
+    assert next(iter(slots(response).items())) == ("errors-__note__", ("", "Please correct the error below."))

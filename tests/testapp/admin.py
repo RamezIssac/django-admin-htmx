@@ -25,6 +25,16 @@ class SalesForm(forms.ModelForm):
         return cleaned
 
 
+class ClientForm(forms.ModelForm):
+    """The client form; ``clean_notes()`` raises a field error inside the collapsed fieldset."""
+
+    def clean_notes(self):
+        """Notes say something other than "bad"."""
+        if self.cleaned_data["notes"] == "bad":
+            raise forms.ValidationError("Notes cannot be bad.")
+        return self.cleaned_data["notes"]
+
+
 class SalesItemForm(forms.ModelForm):
     """An item row; its ``clean()`` raises a row-level non-field error."""
 
@@ -58,10 +68,13 @@ class SalesItemInline(admin.TabularInline):
 
 @admin.register(Client, site=site)
 class ClientAdmin(HtmxAdminMixin, admin.ModelAdmin):
-    """Clients; a client with sales is protected from deletion."""
+    """Clients; a client with sales is protected from deletion. The notes sit in a collapsed fieldset."""
 
+    form = ClientForm
+    fieldsets = [(None, {"fields": ["name"]}), ("More", {"classes": ["collapse"], "fields": ["notes"]})]
     list_display = ["name", "notes"]
     search_fields = ["name"]
+    save_as = True
 
 
 @admin.register(Tag, site=site)

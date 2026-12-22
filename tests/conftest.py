@@ -4,6 +4,7 @@ from tests.testapp.seed import seed
 
 HX = {"HX-Request": "true"}
 SALES = "/admin/testapp/sales/"
+CLIENTS = "/admin/testapp/client/"
 DELIVERIES = "/admin/testapp/delivery/"
 
 

@@ -9,6 +9,7 @@ from django.template.response import TemplateResponse
 from django.utils.cache import patch_vary_headers
 from django.utils.html import format_html, format_html_join
 from django.utils.safestring import mark_safe
+from django.utils.translation import ngettext
 from django_htmx.http import HttpResponseClientRedirect, push_url, reselect, reswap, retarget, trigger_client_event
 from render_block import BlockNotFound, render_block_to_string
 
@@ -17,6 +18,7 @@ MESSAGES_SLOT = "admin-htmx-messages"
 DIALOG_BODY = "admin-htmx-dialog-body"
 DIALOG_CONTENT = "admin-htmx-dialog-content"
 ERRORS_EVENT = "admin-htmx:errors"
+ERRORS_NOTE = "__note__"
 
 
 def wants_fragment(request):
@@ -97,8 +99,11 @@ def form_errors(context):
 
 
 def errors(response, request):
-    """Errors answer: one out-of-band element per error and nothing else; the form on the page stays as typed."""
-    slots = form_errors(response.context_data)
+    """Errors answer: the error note, then one out-of-band element per error; the form on the page stays as typed."""
+    count = len(response.context_data["errors"])
+    text = ngettext("Please correct the error below.", "Please correct the errors below.", count)
+    note = (ERRORS_NOTE, "", format_html('<p class="errornote">{}</p>', text))
+    slots = [note, *form_errors(response.context_data)]
     html = '<div id="errors-{}" data-anchor="{}" hx-swap-oob="innerHTML">{}</div>'
     response.content = format_html_join("", html, slots)
     response[ANSWER_HEADER] = "errors"

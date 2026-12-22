@@ -133,11 +133,14 @@
 
   // an errors answer (theme contract C3): clear the old errors, create the missing slots, fill them
   const SLOTS = '[id^="errors-"]';
+  const NOTE = "errors-__note__";
   const ROW = ".form-row, td";
   const main = () => document.querySelector(MAIN);
   document.body.addEventListener("admin-htmx:errors", function () {
     main().querySelectorAll(SLOTS).forEach((slot) => slot.replaceChildren());
-    main().querySelectorAll(".admin-htmx-errors").forEach((row) => row.classList.remove("errors", "admin-htmx-errors"));
+    // what is left is the stock markup of errors a page load printed
+    main().querySelectorAll("ul.errorlist, p.errornote").forEach((printed) => printed.remove());
+    main().querySelectorAll(".errors").forEach((row) => row.classList.remove("errors"));
   });
 
   // before htmx places the answer: a slot the theme does not print goes next to the element the server names
@@ -150,7 +153,12 @@
       const slot = document.createElement("div");
       slot.id = error.id;
       const anchor = error.dataset.anchor && document.getElementById(error.dataset.anchor);
-      (anchor ? anchor.closest(ROW) || anchor : main().querySelector("form")).prepend(slot);
+      const row = anchor && anchor.closest(ROW);
+      const note = document.getElementById(NOTE);
+      if (row) row.prepend(slot);
+      else if (anchor) anchor.matches("input, select, textarea") ? anchor.after(slot) : anchor.prepend(slot);
+      else if (note) note.after(slot);
+      else main().querySelector("form").prepend(slot);
     });
   });
 
@@ -159,9 +167,12 @@
     const filled = [...main().querySelectorAll(SLOTS)].filter((slot) => slot.childElementCount);
     filled.forEach((slot) => {
       const row = slot.closest(ROW);
-      if (row && !row.classList.contains("errors")) row.classList.add("errors", "admin-htmx-errors");
+      if (row) row.classList.add("errors");
+      for (let fold = slot.closest("details"); fold; fold = fold.parentElement.closest("details")) fold.open = true;
     });
-    if (filled.length) filled[0].scrollIntoView({ block: "center" });
+    htmx.trigger(main(), "admin-htmx:errors-placed", { slots: filled }); // a theme shows the parts it hides (C10)
+    const first = filled.find((slot) => slot.id !== NOTE);
+    if (first) first.scrollIntoView({ block: "center" });
   });
 
   // stock initialisers add document and window listeners on every call: the next swap removes them
