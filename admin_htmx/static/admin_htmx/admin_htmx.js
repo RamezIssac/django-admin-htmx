@@ -173,8 +173,8 @@
     // a script printed before jquery.init.js finds the admin's jQuery as the global one, as at a page load
     const init = page.querySelector(JQUERY_INIT);
     const admin$ = document.querySelector(JQUERY_INIT) && window.django && window.django.jQuery;
-    const before = (el) => el.localName === "script" && el.compareDocumentPosition(init) & Node.DOCUMENT_POSITION_FOLLOWING;
-    const early = admin$ && init ? missing.filter(before) : [];
+    const beforeInit = (el) => el.compareDocumentPosition(init) & Node.DOCUMENT_POSITION_FOLLOWING;
+    const early = admin$ && init ? missing.filter((el) => el.localName === "script" && beforeInit(el)) : [];
     const theirs = { jQuery: window.jQuery, $: window.$ };
     if (early.length) window.jQuery = window.$ = admin$;
     const loaded = load(early).then(() => {
@@ -187,7 +187,7 @@
   }
 
   // a fetched page takes the place of the one in the document: its address, options, body class, breadcrumbs, region
-  const crumbs = (doc) => doc.querySelector("#container > nav:has(.breadcrumbs)"); // stock prints them outside the region
+  const crumbs = (doc) => doc.querySelector("#container > nav:has(.breadcrumbs)"); // stock: outside the region
   function place(page, detail) {
     remember(detail.xhr.responseURL);
     options = page.querySelector(SCRIPT).dataset;
@@ -207,8 +207,10 @@
   const inAdmin = (url) => url.origin === location.origin && url.pathname.startsWith(options.adminRoot);
   function pageMove(url, back = false, top = 0) {
     const able = inAdmin(url) && pageRegion() && !url.searchParams.has("_popup");
-    if (able) send("GET", url.href);
-    if (able) move = { back, top };
+    if (able) {
+      send("GET", url.href);
+      move = { back, top };
+    }
     return able;
   }
 
@@ -353,7 +355,8 @@
     $(root).find(".js-inline-admin-formset").each(function () {
       const { inlineType, inlineFormset } = $(this).data();
       const stacked = inlineType === "stacked";
-      const rows = `${inlineFormset.name}-group ${stacked ? ".inline-related" : ".tabular.inline-related tbody:first > tr.form-row"}`;
+      const inGroup = stacked ? ".inline-related" : ".tabular.inline-related tbody:first > tr.form-row";
+      const rows = `${inlineFormset.name}-group ${inGroup}`;
       const formset = stacked ? "stackedFormset" : "tabularFormset";
       if (!this.querySelector(".add-row")) attempt(() => $(rows)[formset](rows, inlineFormset.options));
     });
