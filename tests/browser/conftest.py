@@ -33,16 +33,16 @@ def admin(page, base_url, admin_client, data):
 
 
 class Browser:
-    """A page with the window marker that tells a fragment swap from a page load."""
+    """A page with the markers that tell a swap from a page load and from a replaced document."""
 
     def __init__(self, page):
         """Wrap a Playwright page."""
         self.page = page
 
     def goto(self, path):
-        """Open ``path`` and set the marker."""
+        """Open ``path`` and set the markers."""
         self.page.goto(path)
-        self.page.evaluate("window.__marker = 'kept'")
+        self.page.evaluate("window.__marker = document.documentElement.dataset.marker = 'kept'")
 
     def swap(self, act):
         """Run ``act`` and wait until htmx has settled the swapped region."""
@@ -63,8 +63,8 @@ class Browser:
 
     @property
     def kept(self):
-        """True while no page load happened since ``goto``."""
-        return self.page.evaluate("window.__marker") == "kept"
+        """True while the document of ``goto`` is the one shown: no page load, no replaced document."""
+        return self.page.evaluate("window.__marker + document.documentElement.dataset.marker") == "keptkept"
 
     @property
     def query(self):

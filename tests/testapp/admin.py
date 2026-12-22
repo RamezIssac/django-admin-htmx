@@ -95,6 +95,7 @@ class SalesAdmin(HtmxAdminMixin, admin.ModelAdmin):
     readonly_fields = ["band", "item_total"]
     actions = ["mark_posted", "export_csv", "confirm_page", "fail"]
     htmx_native_actions = ["export_csv"]
+    save_as = True
 
     @admin.display(description="Band")
     def band(self, obj):

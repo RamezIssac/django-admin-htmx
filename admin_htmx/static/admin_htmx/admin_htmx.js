@@ -1,15 +1,16 @@
 /* django-admin-htmx: document-level listeners decide what to send, the server picks the answer. */
 (function () {
   "use strict";
-  const options = document.currentScript.dataset;
+  let options = document.currentScript.dataset; // of the page in the document: a placed page brings its own
   if (!window.htmx || new URLSearchParams(location.search).has("_popup")) return;
 
   const MAIN = "#content-main";
+  const PAGE = "#content-start"; // the page region (theme contract C8): what differs between two admin pages
+  const SCRIPT = 'script[src*="admin_htmx/admin_htmx.js"]';
   const SLOT = "admin-htmx-messages";
   const DIALOG = "admin-htmx-dialog";
   const OFF = '[data-admin-htmx="off"]';
   const DIALOG_LINKS = '[data-admin-htmx="dialog"], a.deletelink, a.historylink';
-  const nativeActions = (options.nativeActions || "").split(",").filter(Boolean);
 
   htmx.config.historyCacheSize = 0;
   htmx.config.refreshOnHistoryMiss = true;
@@ -18,14 +19,16 @@
   document.body.setAttribute("hx-sync", "this:replace");
   document.body.setAttribute("hx-history", "false"); // skips the body snapshot htmx takes before each URL push
 
-  // the messages slot (theme contract C2): created when the theme has none
-  if (!document.getElementById(SLOT)) {
+  // the messages slot (theme contract C2): created when the theme has none, again for each placed page
+  function messagesSlot() {
+    if (document.getElementById(SLOT)) return;
     const slot = document.createElement("div");
     slot.id = SLOT;
     const list = document.querySelector("ul.messagelist");
     (list || document.getElementById("content") || document.querySelector(MAIN)).before(slot);
     if (list) slot.append(list);
   }
+  messagesSlot();
 
   // the dialog that holds confirmations, action pages and history (answers marked "dialog")
   const dialog = document.createElement("dialog");
@@ -53,14 +56,24 @@
   }
 
   function send(verb, url, source, values) {
-    const history = verb === "GET" ? { push: "true" } : { replace: "true" };
-    htmx.ajax(verb, url, { source, values, target: MAIN, select: MAIN, swap: "outerHTML", ...history });
+    htmx.ajax(verb, url, { source, values, target: MAIN, select: MAIN, swap: "outerHTML" });
   }
+
+  // the script keeps the history: one entry per address shown, Back and Forward reload (D7)
+  let shown = location.href;
+  const address = (url) => url.split("#")[0];
+  function remember(url) {
+    if (address(url) !== address(location.href)) history.pushState(null, "", url);
+    shown = location.href;
+  }
+  window.addEventListener("popstate", function () {
+    if (address(location.href) !== address(shown)) location.reload();
+  });
 
   function nativeAction(form, submitter) {
     if (!submitter || submitter.name !== "index") return false;
     const select = form.querySelectorAll('[name="action"]')[Number(submitter.value)];
-    return Boolean(select) && nativeActions.includes(select.value);
+    return Boolean(select) && (options.nativeActions || "").split(",").includes(select.value);
   }
 
   document.addEventListener("click", function (evt) {
@@ -115,17 +128,60 @@
     });
   }
 
-  // an answer without X-Admin-Htmx is a whole page or a file: let the browser have it
+  // the page region of the document, and whether a fetched page can take its place: both need page moves left on
+  const pageRegion = () => options.pageMoves !== "off" && document.querySelector(PAGE);
+  function placeable(page) {
+    const script = page.querySelector(SCRIPT);
+    return pageRegion() && page.querySelector(PAGE) && script && script.dataset.pageMoves !== "off";
+  }
+
+  // the stylesheets and scripts a fetched page has outside its region and the document lacks, loaded before the swap
+  function assets(page, base) {
+    const loads = [];
+    page.querySelectorAll('link[rel="stylesheet"][href], script[src]').forEach((el) => {
+      const attr = el.localName === "script" ? "src" : "href";
+      const url = new URL(el.getAttribute(attr), base).href;
+      if (el.closest(PAGE) || [...document.querySelectorAll(el.localName)].some((have) => have[attr] === url)) return;
+      const copy = document.createElement(el.localName);
+      [...el.attributes].forEach((a) => copy.setAttribute(a.name, a.value));
+      copy.async = false; // scripts run in the page's order
+      loads.push(new Promise((done) => (copy.onload = copy.onerror = done)));
+      document.head.append(copy);
+    });
+    return Promise.race([Promise.all(loads), new Promise((done) => setTimeout(done, 3000))]);
+  }
+
+  // a fetched page takes the place of the one in the document: its address, options, body class, breadcrumbs, region
+  const crumbs = (doc) => doc.querySelector("#container > nav:has(.breadcrumbs)"); // stock prints them outside the region
+  function place(page, detail) {
+    remember(detail.xhr.responseURL);
+    options = page.querySelector(SCRIPT).dataset;
+    document.body.className = page.body.className;
+    if (crumbs(document)) crumbs(document).remove();
+    if (crumbs(page)) document.querySelector("#main").before(crumbs(page));
+    const sidebar = document.querySelector("#nav-sidebar") ? "#nav-sidebar:innerHTML" : undefined;
+    const how = { select: PAGE, selectOOB: sidebar, eventInfo: detail, contextElement: document.body };
+    htmx.swap(pageRegion(), detail.xhr.responseText, { swapStyle: "outerHTML" }, how);
+  }
+
+  // an answer without X-Admin-Htmx is a page or a file: place the page's region, else let the browser have it (S14)
+  let turn = 0;
+  document.body.addEventListener("htmx:beforeRequest", () => turn++);
   document.body.addEventListener("htmx:beforeSwap", function (evt) {
     const xhr = evt.detail.xhr;
-    if (evt.detail.requestConfig.headers["HX-Target"] !== MAIN.slice(1) || xhr.getResponseHeader("X-Admin-Htmx")) {
-      return;
-    }
+    const answer = xhr.getResponseHeader("X-Admin-Htmx");
+    if (answer === "content") remember(xhr.responseURL);
+    if (![MAIN, PAGE].includes(`#${evt.detail.requestConfig.headers["HX-Target"]}`) || answer) return;
     evt.preventDefault(); // htmx neither swaps nor logs the status of an answer handled here
-    if (evt.detail.requestConfig.verb === "get") {
-      location.assign(xhr.responseURL);
-    } else if ((xhr.getResponseHeader("Content-Type") || "").startsWith("text/html")) {
+    const html = (xhr.getResponseHeader("Content-Type") || "").startsWith("text/html");
+    const page = html && new DOMParser().parseFromString(xhr.responseText, "text/html");
+    const mine = turn;
+    if (page && xhr.status < 400 && placeable(page)) {
+      assets(page, xhr.responseURL).then(() => mine === turn && place(page, evt.detail)); // a later request wins
+    } else if (html) {
       showPage(xhr.responseURL, xhr.responseText);
+    } else if (evt.detail.requestConfig.verb === "get") {
+      location.assign(xhr.responseURL);
     } else {
       notice("The server answered with a file, which was not saved. List this action in htmx_native_actions.");
     }
@@ -216,6 +272,20 @@
     }
     const $ = window.django && window.django.jQuery;
     if ($ && $.fn.djangoAdminSelect2) $(root).find(".admin-autocomplete").not("[name*=__prefix__]").djangoAdminSelect2();
+    if (!$ || !root.matches(PAGE)) return;
+    // a placed page: the sidebar filter, and a form's filter_horizontal, inline formsets and related-object links
+    if (window.initSidebarQuickFilter) window.initSidebarQuickFilter();
+    root.querySelectorAll("select.selectfilter, select.selectfilterstacked").forEach((el) => {
+      if (!window.SelectFilter || el.closest(".selector")) return;
+      scoped(() => window.SelectFilter.init(el.id, el.dataset.fieldName, parseInt(el.dataset.isStacked, 10)));
+    });
+    $(root).find(".js-inline-admin-formset").each(function () {
+      const { inlineType, inlineFormset } = $(this).data();
+      const stacked = inlineType === "stacked";
+      const rows = `${inlineFormset.name}-group ${stacked ? ".inline-related" : ".tabular.inline-related tbody:first > tr.form-row"}`;
+      if (!this.querySelector(".add-row")) $(rows)[stacked ? "stackedFormset" : "tabularFormset"](rows, inlineFormset.options);
+    });
+    $(root).find(".related-widget-wrapper select").trigger("change");
   }
 
   document.body.addEventListener("htmx:afterSwap", function (evt) {
@@ -226,8 +296,9 @@
   });
 
   htmx.onLoad(function (root) {
-    if (!root.matches || !root.matches(MAIN)) return;
+    if (!root.matches || !root.matches(`${MAIN}, ${PAGE}`)) return;
     dialog.close();
+    messagesSlot();
     if (root.getBoundingClientRect().top < 0) root.scrollIntoView();
     reinitialise(root);
   });
