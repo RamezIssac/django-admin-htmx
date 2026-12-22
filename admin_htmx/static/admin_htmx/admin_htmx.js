@@ -55,19 +55,32 @@
     return url.origin === page.origin && url.pathname === page.pathname;
   }
 
+  let returning = null; // during a Back or Forward move: the scroll position to restore
   function send(verb, url, source, values, target = MAIN) {
+    returning = null;
     htmx.ajax(verb, url, { source, values, target, select: target, swap: "outerHTML" });
   }
 
-  // the script keeps the history: one entry per address shown, Back and Forward reload (D7)
+  // the script keeps the history: one entry per address shown, each with its scroll position (D7)
   let shown = location.href;
+  const entryId = () => (history.state && history.state.adminHtmxMove) || 0;
+  let entry = entryId();
+  const tops = new Map();
+  window.addEventListener("scroll", () => tops.set(entry, scrollY), { passive: true });
   const address = (url) => url.split("#")[0];
   function remember(url) {
-    if (address(url) !== address(location.href)) history.pushState(null, "", url);
+    if (address(url) !== address(location.href)) {
+      entry = Date.now();
+      history[returning === null ? "pushState" : "replaceState"]({ adminHtmxMove: entry }, "", url);
+    }
     shown = location.href;
   }
+  // Back and Forward fetch the page again and place it; without a page region they reload
   window.addEventListener("popstate", function () {
-    if (address(location.href) !== address(shown)) location.reload();
+    if (address(location.href) === address(shown)) return;
+    shown = location.href;
+    entry = entryId();
+    if (!pageMove(new URL(location.href), tops.get(entry) || 0)) location.reload();
   });
 
   function nativeAction(form, submitter) {
@@ -117,7 +130,7 @@
 
   // the page a POST answered with gets its own history entry, as after a native submit: Back reloads the list
   function showPage(url, html) {
-    history.pushState({ adminHtmx: "page" }, "", url);
+    history[returning === null ? "pushState" : "replaceState"]({ adminHtmx: "page" }, "", url);
     const page = location.href;
     document.open();
     document.write(html);
@@ -162,13 +175,15 @@
     const sidebar = document.querySelector("#nav-sidebar") ? "#nav-sidebar:innerHTML" : undefined;
     const how = { select: PAGE, selectOOB: sidebar, eventInfo: detail, contextElement: document.body };
     htmx.swap(pageRegion(), detail.xhr.responseText, { swapStyle: "outerHTML" }, how);
+    returning = null;
   }
 
   // a move to another admin page: its stock page comes back and its region is placed
   const inAdmin = (url) => url.origin === location.origin && url.pathname.startsWith(options.adminRoot);
-  function pageMove(url) {
+  function pageMove(url, top = null) {
     const able = inAdmin(url) && pageRegion() && !url.searchParams.has("_popup");
     if (able) send("GET", url.href, null, undefined, PAGE);
+    if (able) returning = top;
     return able;
   }
 
@@ -181,7 +196,7 @@
   // a saved form or a deleted object answers with HX-Redirect: follow it as a page move
   document.body.addEventListener("htmx:beforeOnLoad", function (evt) {
     const to = evt.detail.xhr.getResponseHeader("HX-Redirect");
-    if (to && pageMove(new URL(to, location.href))) evt.preventDefault();
+    if (to && pageMove(new URL(to, location.href), returning)) evt.preventDefault();
   });
 
   // an answer without X-Admin-Htmx is a page or a file: place the page's region, else let the browser have it (S14)
@@ -320,8 +335,8 @@
     if (!root.matches || !root.matches(`${MAIN}, ${PAGE}`)) return;
     dialog.close();
     messagesSlot();
-    if (root.matches(PAGE)) scrollTo(0, 0);
-    else if (root.getBoundingClientRect().top < 0) root.scrollIntoView();
     reinitialise(root);
+    if (root.matches(PAGE)) scrollTo(0, returning || 0);
+    else if (root.getBoundingClientRect().top < 0) root.scrollIntoView();
   });
 })();

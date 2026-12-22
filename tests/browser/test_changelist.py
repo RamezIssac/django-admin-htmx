@@ -82,10 +82,24 @@ def test_a8_row_link_shows_the_change_form_in_place(admin):
     assert admin.page.evaluate("history.length") == entries + 1
 
 
-def test_a8_back_reloads_the_previous_url(admin):
-    """A8: Back after two swaps loads the previous address as a whole page."""
+def test_a8_back_shows_the_previous_url(admin):
+    """A8: Back after two swaps shows the list of the previous address, fetched again, without a page load."""
     admin.goto(SALES)
     page = admin.page
+    admin.swap(lambda: page.click("#result_list thead th.column-slug a"))
+    sorted_query = admin.query
+    admin.swap(lambda: page.click("#changelist-filter a:text-is('Draft')"))
+    admin.swap(page.go_back)
+    assert admin.query == sorted_query
+    expect(page.locator(ROWS)).to_have_count(100)
+    assert admin.kept
+
+
+def test_a8_back_reloads_without_a_page_region(admin):
+    """A8: in a document without ``#content-start`` Back after two swaps loads the previous address as a page."""
+    admin.goto(SALES)
+    page = admin.page
+    page.evaluate("document.querySelector('#content-start').removeAttribute('id')")
     admin.swap(lambda: page.click("#result_list thead th.column-slug a"))
     sorted_query = admin.query
     admin.swap(lambda: page.click("#changelist-filter a:text-is('Draft')"))

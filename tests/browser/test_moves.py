@@ -212,3 +212,59 @@ def test_link_marked_off_loads_the_page(admin, data):
         page.click(link_to(page, DELIVERIES, **{"data-admin-htmx": "off"}))
     assert seen == [("document", DELIVERIES)]
     assert not admin.kept
+
+
+def test_back_and_forward_fetch_the_page_again(admin, data):
+    """A row changed elsewhere shows its new value after Back, and again after Forward, each from one XHR."""
+    sales = data[0]
+    admin.goto(f"{SALES}?q={sales.slug}")
+    page = admin.page
+    admin.swap(lambda: page.locator(ROW_LINK).first.click())
+    seen = requests_of(page)
+    Sales.objects.filter(pk=sales.pk).update(value="111.11")
+    admin.swap(page.go_back)
+    expect(page.locator(f"{ROWS} td.field-value")).to_have_text("111.11")
+    Sales.objects.filter(pk=sales.pk).update(value="222.22")
+    admin.swap(page.go_forward)
+    expect(page.locator("#id_value")).to_have_value("222.22")
+    assert seen == [("xhr", SALES), ("xhr", f"{SALES}{sales.pk}/change/")]
+    assert admin.kept
+
+
+def test_back_restores_the_scroll_position(admin, data):
+    """Back shows the list at the scroll position it was left at; Forward shows the form at its own."""
+    admin.goto(SALES)
+    page = admin.page
+    page.evaluate("scrollTo(0, 600)")
+    page.wait_for_function("scrollY === 600")
+    in_view = f'[...document.querySelectorAll("{ROW_LINK}")].find(a => a.getBoundingClientRect().top > 0).click()'
+    admin.swap(lambda: page.evaluate(in_view))
+    expect(page.locator("h1")).to_have_text("Change sales")
+    assert page.evaluate("scrollY") == 0
+    page.evaluate("() => new Promise(done => { addEventListener('scroll', done, { once: true }); scrollTo(0, 150) })")
+    admin.swap(page.go_back)
+    expect(page.locator("h1")).to_have_text("Select sales to change")
+    page.wait_for_function("scrollY === 600")
+    admin.swap(page.go_forward)
+    expect(page.locator("h1")).to_have_text("Change sales")
+    page.wait_for_function("scrollY === 150")
+    assert admin.kept
+
+
+def test_back_to_a_deleted_object_shows_where_the_server_sends_it(admin, data):
+    """Back to the form of an object deleted elsewhere shows the page the server redirects to, in that entry."""
+    sales = data[0]
+    admin.goto(f"{SALES}?q={sales.slug}")
+    page = admin.page
+    admin.swap(lambda: page.locator(ROW_LINK).first.click())
+    admin.swap(lambda: page.click(f"#nav-sidebar a[href='{DELIVERIES}']"))
+    entries = page.evaluate("history.length")
+    sales.delete()
+    page.go_back()
+    expect(page.locator("h1").last).to_have_text("Site administration")
+    expect(page.locator("ul.messagelist")).to_contain_text("Perhaps it was deleted?")
+    assert page.url.endswith("/admin/")
+    assert page.evaluate("history.length") == entries
+    page.go_back()
+    expect(page).to_have_url(re.compile(re.escape(f"{SALES}?q={sales.slug}") + "$"))
+    expect(page.locator("h1")).to_have_text("Select sales to change")
