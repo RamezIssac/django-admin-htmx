@@ -1,6 +1,17 @@
 # Changelog
 
-## Unreleased
+## 0.2.0a1 (2026-12-22)
+
+After the upgrade from 0.1.0a1:
+
+- Stock admin: moves between the pages of admins with the mixin happen without a page load, with no setting to add.
+  Note: set `htmx_page_moves = False` on an admin whose page has a script that binds only at page load, not left at the
+  default, because a page move places the page without a load event.
+- Your own htmx calls to a changelist: send `HX-Target: content-main` to keep the content answer.
+- django-jazzy-tabler: page moves need its 0.4.2, which prints the page region. On 0.4.1 and earlier the document has
+  no `#content-start`: moves between pages stay page loads, as in 0.1.0a1.
+- Other themes: moves between pages stay page loads until the theme prints `#content-start` (theme contract C8 to
+  C11).
 
 - Page moves (D6, reversed): moves between the pages of admins with the mixin travel by htmx. The script follows
   `HX-Redirect` and every link under the admin root with a GET for the page region `#content-start`, and places the
