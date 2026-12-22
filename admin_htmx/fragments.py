@@ -14,6 +14,7 @@ from django_htmx.http import HttpResponseClientRedirect, push_url, reselect, res
 from render_block import BlockNotFound, render_block_to_string
 
 ANSWER_HEADER = "X-Admin-Htmx"
+CONTENT_TARGET = "content-main"
 MESSAGES_SLOT = "admin-htmx-messages"
 DIALOG_BODY = "admin-htmx-dialog-body"
 DIALOG_CONTENT = "admin-htmx-dialog-content"
@@ -115,10 +116,13 @@ def errors(response, request):
 def respond(request, response, answer=None, *, follow_same_page=False):
     """The htmx answer for a stock admin response; any other request keeps the stock response.
 
-    ``answer`` renders an unrendered TemplateResponse. A redirect becomes ``HX-Redirect``, unless
-    ``follow_same_page`` and it points to the requested path: the XHR then follows it.
+    ``answer`` renders an unrendered TemplateResponse; a content answer goes only to a request that targets
+    ``#content-main``. A redirect becomes ``HX-Redirect``, unless ``follow_same_page`` and it points to the requested
+    path: the XHR then follows it.
     """
     if wants_fragment(request):
+        if answer is content and request.htmx.target != CONTENT_TARGET:
+            answer = None  # a request for the page region keeps the stock page: the script places it
         if isinstance(response, HttpResponseRedirect):
             if not (follow_same_page and urlsplit(response.url).path in ("", request.path)):
                 response = HttpResponseClientRedirect(response.url)
@@ -127,5 +131,5 @@ def respond(request, response, answer=None, *, follow_same_page=False):
                 answer(response, request)
             except BlockNotFound:
                 pass  # a template without the block keeps the stock page
-    patch_vary_headers(response, ("HX-Request",))
+    patch_vary_headers(response, ("HX-Request", "HX-Target"))
     return response
