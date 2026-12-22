@@ -46,20 +46,10 @@ CASES = (
 )
 
 # Misses in the theme templates as (theme, mode, page, check), None matching any value. Strict xfails: each case
-# fails once its theme is fixed. Django's misses stay; jazzy-tabler's are fixed in django-jazzy-tabler.
+# fails once its theme is fixed. Django's misses stay; jazzy-tabler 0.4.1 has none.
 KNOWN_MISSES = {
     ("stock", None, None, "meta charset"): "Django: the admin templates have no <meta charset>",
     ("stock", "page", "login", "heading"): "Django: the login page has no heading",
-    ("jazzy-tabler", None, "index", "heading"): "jazzy-tabler: the heading is 'Dashboard'",
-    ("jazzy-tabler", None, "app index", "heading"): "jazzy-tabler: the heading is the app name",
-    ("jazzy-tabler", None, "changelist", "heading"): "jazzy-tabler: the heading is the model name",
-    ("jazzy-tabler", None, "change form", "heading"): "jazzy-tabler: the heading is the object",
-    ("jazzy-tabler", None, "history", "heading"): "jazzy-tabler: the heading is empty",
-    ("jazzy-tabler", None, "login", "heading"): "jazzy-tabler: the heading is the site header",
-    ("jazzy-tabler", None, "logout", "heading"): "jazzy-tabler: the heading is the site header",
-    ("jazzy-tabler", "page", "password change", "title tag"): "jazzy-tabler: <title> has no site title",
-    ("jazzy-tabler", "page", "password change done", "title tag"): "jazzy-tabler: <title> has no site title",
-    ("jazzy-tabler", "htmx", None, "title tag"): "jazzy-tabler: the title block reads a variable set outside it",
 }
 
 
