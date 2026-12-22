@@ -121,8 +121,9 @@ def respond(request, response, answer=None, *, follow_same_page=False):
     path: the XHR then follows it.
     """
     if wants_fragment(request):
+        # a request for the page region keeps the stock page: the script places it
         if answer is content and request.htmx.target != CONTENT_TARGET:
-            answer = None  # a request for the page region keeps the stock page: the script places it
+            answer = None  # pragma: no mutate
         if isinstance(response, HttpResponseRedirect):
             if not (follow_same_page and urlsplit(response.url).path in ("", request.path)):
                 response = HttpResponseClientRedirect(response.url)

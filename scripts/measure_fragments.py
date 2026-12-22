@@ -54,7 +54,7 @@ def interactions(client):
     selected = action("delete_selected", 1, 2, 3)
     invalid = sales_form(1, ("A", -5, 1), slug="bad", date="no")
     return [
-        ("Changelist (q=S, 100 rows) (content)", lambda headers: client.get(f"{sales}?q=S&p=1", headers=headers)),
+        ("Changelist (q=S, 100 rows)", lambda headers: client.get(f"{sales}?q=S&p=1", headers=headers)),
         (
             "Invalid change form, 3 errors (errors)",
             lambda headers: client.post(f"{sales}1/change/", invalid, headers=headers),

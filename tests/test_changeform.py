@@ -83,3 +83,4 @@ def test_errors_answer_starts_with_the_note(admin_client, data):
     """The stock error note comes first, in the singular for one error."""
     response = admin_client.post(f"{SALES}add/", sales_form(data[0].client_id, date="no"), headers=HX)
     assert next(iter(slots(response).items())) == ("errors-__note__", ("", "Please correct the error below."))
+    assert '<p class="errornote">Please correct the error below.</p>' in response.content.decode()
