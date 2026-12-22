@@ -1,16 +1,22 @@
 # django-admin-htmx
 
-Real htmx answers for the Django admin: fragments for changelists, dialogs and form errors.
+Real htmx answers for the Django admin: page regions for page moves and changelists, dialogs and form errors.
 
-The stock `ModelAdmin` views keep answering every request. For an htmx request, the server renders only the part of
-the page that changed, from the active theme's own templates.
+The stock `ModelAdmin` views keep answering every request. For an htmx request, the server answers with the page or
+with the part of it that changed, from the active theme's own templates, and the script places it without a page load.
 
 ## Status
 
-Alpha (`0.1.0a1`). Changelist work (filter, search, sort, paging, date hierarchy, actions, list_editable
-save) happens without a page load. Delete confirmations, action pages such as `delete_selected` and the object history
-open in a dialog. An invalid add or change form answers with its errors only, placed at their fields; the form keeps
-what was typed, added inline rows, selected files and widget state.
+Alpha (`0.1.0a1` on PyPI; the page moves below are unreleased). Changelist work (filter, search, sort, paging, date
+hierarchy, actions, list_editable save) happens without a page load. Delete confirmations, action pages such as
+`delete_selected` and the object history open in a dialog. An invalid add or change form answers with its errors only,
+placed at their fields; the form keeps what was typed, added inline rows, selected files and widget state.
+
+Moves between the pages of admins with the mixin happen without a page load too: row links, Add, breadcrumbs, the
+sidebar, Save, Save and continue editing, Save and add another, Save as new, a confirmed delete, Back and Forward.
+The script fetches the stock page and places its page region `#content-start`. Back and Forward fetch the page again
+and restore the scroll position. A page it cannot place (the index, an admin without the mixin, the login page, an
+error page) replaces the document from the same request.
 
 ## Requirements
 
@@ -47,12 +53,16 @@ class SalesAdmin(HtmxAdminMixin, admin.ModelAdmin):
 |---|---|---|
 | `htmx_enabled` | `True` | `False`: no script and stock responses |
 | `htmx_native_actions` | `()` | action names submitted as a normal page request (actions that return a file) |
+| `htmx_page_moves` | `True` | `False`: this admin's pages take no part in page moves. Links and saves on them are page loads, a move to one replaces the document, and its changelist gets content answers as in 0.1.0a1 |
 | `ADMIN_HTMX["HTMX_SCRIPT"]` | `"django_htmx/htmx-2.min.js"` | static path of htmx 2; `None` when the admin pages load it themselves |
 | `data-admin-htmx="off"` | | on a link, a form or an ancestor: a normal page request |
 | `data-admin-htmx="dialog"` | | on a link or an ancestor: the answer opens in the dialog |
 
 Note: list file-returning actions in `htmx_native_actions`, not left to the default, because an XHR response cannot
 become a browser download.
+
+Note: set `htmx_page_moves = False` on an admin whose form has a widget that binds only at page load, not
+`htmx_enabled = False`, because the errors answers and dialogs then stay.
 
 How it works: [docs/DESIGN.md](docs/DESIGN.md). What a theme provides: [docs/theme-contract.md](docs/theme-contract.md).
 Try it: [examples/demo](examples/demo/README.md).

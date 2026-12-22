@@ -1,7 +1,7 @@
 import pytest
 from django.contrib.auth.models import Permission, User
 
-from tests.conftest import HX, SALES
+from tests.conftest import HX, MOVE, SALES
 from tests.testapp.models import Client, Sales
 from tests.testapp.seed import action
 
@@ -37,6 +37,12 @@ def test_a11_history_is_a_dialog(admin_client, data):
     """A11: the object history answers with the dialog headers."""
     body = assert_dialog(admin_client.get(f"{SALES}{data[0].pk}/history/", headers=HX), f"Change history: {data[0]}")
     assert 'id="change-history"' in body
+
+
+def test_dialog_answers_any_target(admin_client, data):
+    """The delete confirmation and the history answer a request for the page region with a dialog too."""
+    assert_dialog(admin_client.get(f"{SALES}{data[0].pk}/delete/", headers=MOVE), "Delete")
+    assert_dialog(admin_client.get(f"{SALES}{data[0].pk}/history/", headers=MOVE), f"Change history: {data[0]}")
 
 
 def test_a11_delete_selected_is_a_dialog(admin_client, data):

@@ -1,15 +1,17 @@
 /* django-admin-htmx: document-level listeners decide what to send, the server picks the answer. */
 (function () {
   "use strict";
-  const options = document.currentScript.dataset;
+  let options = document.currentScript.dataset; // of the page in the document: a placed page brings its own
   if (!window.htmx || new URLSearchParams(location.search).has("_popup")) return;
 
   const MAIN = "#content-main";
+  const PAGE = "#content-start"; // the page region (theme contract C8): what differs between two admin pages
+  const SCRIPT = 'script[src*="admin_htmx/admin_htmx.js"]';
+  const JQUERY_INIT = 'script[src*="admin/js/jquery.init.js"]';
   const SLOT = "admin-htmx-messages";
   const DIALOG = "admin-htmx-dialog";
   const OFF = '[data-admin-htmx="off"]';
   const DIALOG_LINKS = '[data-admin-htmx="dialog"], a.deletelink, a.historylink';
-  const nativeActions = (options.nativeActions || "").split(",").filter(Boolean);
 
   htmx.config.historyCacheSize = 0;
   htmx.config.refreshOnHistoryMiss = true;
@@ -18,14 +20,16 @@
   document.body.setAttribute("hx-sync", "this:replace");
   document.body.setAttribute("hx-history", "false"); // skips the body snapshot htmx takes before each URL push
 
-  // the messages slot (theme contract C2): created when the theme has none
-  if (!document.getElementById(SLOT)) {
+  // the messages slot (theme contract C2): created when the theme has none, again for each placed page
+  function messagesSlot() {
+    if (document.getElementById(SLOT)) return;
     const slot = document.createElement("div");
     slot.id = SLOT;
     const list = document.querySelector("ul.messagelist");
     (list || document.getElementById("content") || document.querySelector(MAIN)).before(slot);
     if (list) slot.append(list);
   }
+  messagesSlot();
 
   // the dialog that holds confirmations, action pages and history (answers marked "dialog")
   const dialog = document.createElement("dialog");
@@ -52,15 +56,40 @@
     return url.origin === page.origin && url.pathname === page.pathname;
   }
 
+  // with a page region every request asks for it and gets the stock page; without one, for the content region
+  let move = null; // the page move in flight: its scroll position, and whether Back or Forward started it
   function send(verb, url, source, values) {
-    const history = verb === "GET" ? { push: "true" } : { replace: "true" };
-    htmx.ajax(verb, url, { source, values, target: MAIN, select: MAIN, swap: "outerHTML", ...history });
+    const target = pageRegion() ? PAGE : MAIN;
+    move = null;
+    htmx.ajax(verb, url, { source, values, target, select: target, swap: "outerHTML" });
   }
+
+  // the script keeps the history: one entry per address shown, each with its scroll position (D7)
+  let shown = location.href;
+  const entryId = () => (history.state && history.state.adminHtmxMove) || 0;
+  let entry = entryId();
+  const tops = new Map();
+  window.addEventListener("scroll", () => tops.set(entry, scrollY), { passive: true });
+  const address = (url) => url.split("#")[0];
+  function remember(url) {
+    if (address(url) !== address(location.href)) {
+      entry = Date.now();
+      history[move && move.back ? "replaceState" : "pushState"]({ adminHtmxMove: entry }, "", url);
+    }
+    shown = location.href;
+  }
+  // Back and Forward fetch the page again and place it; without a page region they reload
+  window.addEventListener("popstate", function () {
+    if (address(location.href) === address(shown)) return;
+    shown = location.href;
+    entry = entryId();
+    if (!pageMove(new URL(location.href), true, tops.get(entry) || 0)) location.reload();
+  });
 
   function nativeAction(form, submitter) {
     if (!submitter || submitter.name !== "index") return false;
     const select = form.querySelectorAll('[name="action"]')[Number(submitter.value)];
-    return Boolean(select) && nativeActions.includes(select.value);
+    return Boolean(select) && (options.nativeActions || "").split(",").includes(select.value);
   }
 
   document.addEventListener("click", function (evt) {
@@ -74,9 +103,9 @@
     if (a.target || a.hasAttribute("download") || a.getAttribute("href").startsWith("#") || a.closest(OFF)) return;
     const url = new URL(a.getAttribute("href"), pageOf(a));
     const inPlace = samePage(url, a) && a.closest(`${MAIN}, #${DIALOG}`);
-    if (!inPlace && !a.closest(DIALOG_LINKS)) return;
+    if (inPlace || a.closest(DIALOG_LINKS)) send("GET", url.href, a);
+    else if (!pageMove(url)) return;
     evt.preventDefault();
-    send("GET", url.href, a);
   });
 
   document.addEventListener("submit", function (evt) {
@@ -104,7 +133,7 @@
 
   // the page a POST answered with gets its own history entry, as after a native submit: Back reloads the list
   function showPage(url, html) {
-    history.pushState({ adminHtmx: "page" }, "", url);
+    history[move && move.back ? "replaceState" : "pushState"]({ adminHtmx: "page" }, "", url);
     const page = location.href;
     document.open();
     document.write(html);
@@ -115,17 +144,107 @@
     });
   }
 
-  // an answer without X-Admin-Htmx is a whole page or a file: let the browser have it
+  // the page region of the document, and whether a fetched page can take its place: both need page moves left on
+  const pageRegion = () => options.pageMoves !== "off" && document.querySelector(PAGE);
+  function placeable(page) {
+    const script = page.querySelector(SCRIPT);
+    return pageRegion() && page.querySelector(PAGE) && script && script.dataset.pageMoves !== "off";
+  }
+
+  function load(els) {
+    const loads = els.map((el) => {
+      const copy = document.createElement(el.localName);
+      [...el.attributes].forEach((a) => copy.setAttribute(a.name, a.value));
+      copy.async = false; // scripts run in the page's order
+      const loaded = new Promise((done) => (copy.onload = copy.onerror = done));
+      document.head.append(copy);
+      return loaded;
+    });
+    return Promise.all(loads);
+  }
+
+  // the stylesheets and scripts a fetched page has outside its region and the document lacks, loaded before the swap
+  function assets(page, base) {
+    const missing = [...page.querySelectorAll('link[rel="stylesheet"][href], script[src]')].filter((el) => {
+      const attr = el.localName === "script" ? "src" : "href";
+      const url = new URL(el.getAttribute(attr), base).href;
+      return !el.closest(PAGE) && ![...document.querySelectorAll(el.localName)].some((have) => have[attr] === url);
+    });
+    // a script printed before jquery.init.js finds the admin's jQuery as the global one, as at a page load
+    const init = page.querySelector(JQUERY_INIT);
+    const admin$ = document.querySelector(JQUERY_INIT) && window.django && window.django.jQuery;
+    const beforeInit = (el) => el.compareDocumentPosition(init) & Node.DOCUMENT_POSITION_FOLLOWING;
+    const early = admin$ && init ? missing.filter((el) => el.localName === "script" && beforeInit(el)) : [];
+    const theirs = { jQuery: window.jQuery, $: window.$ };
+    if (early.length) window.jQuery = window.$ = admin$;
+    const loaded = load(early).then(() => {
+      if (early.length) Object.assign(window, theirs);
+      return load(missing.filter((el) => !early.includes(el)));
+    });
+    // one task later the ready handlers of the loaded scripts have run: the region arrives after them
+    const ready = loaded.then(() => new Promise((done) => setTimeout(done)));
+    return Promise.race([ready, new Promise((done) => setTimeout(done, 3000))]);
+  }
+
+  // a fetched page takes the place of the one in the document: its address, options, body class, breadcrumbs, region
+  const crumbs = (doc) => doc.querySelector("#container > nav:has(.breadcrumbs)"); // stock: outside the region
+  function place(page, detail) {
+    remember(detail.xhr.responseURL);
+    options = page.querySelector(SCRIPT).dataset;
+    document.body.className = page.body.className;
+    if (crumbs(document)) crumbs(document).remove();
+    if (crumbs(page)) document.querySelector("#main").before(crumbs(page));
+    const sidebar = document.querySelector("#nav-sidebar") ? "#nav-sidebar:innerHTML" : undefined;
+    const how = { select: PAGE, selectOOB: sidebar, eventInfo: detail, contextElement: document.body };
+    htmx.swap(pageRegion(), detail.xhr.responseText, { swapStyle: "outerHTML" }, how);
+    // a page move starts at the top, or where Back finds it; a request of the page itself keeps its place (S11)
+    if (move) scrollTo(0, move.top);
+    else if (main()?.getBoundingClientRect().top < 0) main().scrollIntoView();
+    move = null;
+  }
+
+  // a move to another admin page: its stock page comes back and its region is placed
+  const inAdmin = (url) => url.origin === location.origin && url.pathname.startsWith(options.adminRoot);
+  function pageMove(url, back = false, top = 0) {
+    const able = inAdmin(url) && pageRegion() && !url.searchParams.has("_popup");
+    if (able) {
+      send("GET", url.href);
+      move = { back, top };
+    }
+    return able;
+  }
+
+  // a move the XHR cannot finish (the network, a redirect to another origin) is left to the browser
+  document.body.addEventListener("htmx:sendError", function (evt) {
+    const request = evt.detail.requestConfig;
+    if (request.headers["HX-Target"] === PAGE.slice(1) && request.verb === "get") location.assign(request.path);
+  });
+
+  // a saved form or a deleted object answers with HX-Redirect: follow it as a page move
+  document.body.addEventListener("htmx:beforeOnLoad", function (evt) {
+    const to = evt.detail.xhr.getResponseHeader("HX-Redirect");
+    if (to && pageMove(new URL(to, location.href), move?.back, move?.top)) evt.preventDefault();
+  });
+
+  // an answer without X-Admin-Htmx is a page or a file: place the page's region, else let the browser have it (S14)
+  let turn = 0;
+  document.body.addEventListener("htmx:beforeRequest", () => turn++);
   document.body.addEventListener("htmx:beforeSwap", function (evt) {
     const xhr = evt.detail.xhr;
-    if (evt.detail.requestConfig.headers["HX-Target"] !== MAIN.slice(1) || xhr.getResponseHeader("X-Admin-Htmx")) {
-      return;
-    }
+    const answer = xhr.getResponseHeader("X-Admin-Htmx");
+    if (answer === "content") remember(xhr.responseURL);
+    if (![MAIN, PAGE].includes(`#${evt.detail.requestConfig.headers["HX-Target"]}`) || answer) return;
     evt.preventDefault(); // htmx neither swaps nor logs the status of an answer handled here
-    if (evt.detail.requestConfig.verb === "get") {
-      location.assign(xhr.responseURL);
-    } else if ((xhr.getResponseHeader("Content-Type") || "").startsWith("text/html")) {
+    const html = (xhr.getResponseHeader("Content-Type") || "").startsWith("text/html");
+    const page = html && new DOMParser().parseFromString(xhr.responseText, "text/html");
+    const get = evt.detail.requestConfig.verb === "get";
+    const mine = turn;
+    if (page && xhr.status < 400 && placeable(page)) {
+      assets(page, xhr.responseURL).then(() => mine === turn && place(page, evt.detail)); // a later request wins
+    } else if (html && (!get || inAdmin(new URL(xhr.responseURL)))) {
       showPage(xhr.responseURL, xhr.responseText);
+    } else if (get) {
+      location.assign(xhr.responseURL); // a file, or a page outside the admin
     } else {
       notice("The server answered with a file, which was not saved. List this action in htmx_native_actions.");
     }
@@ -133,11 +252,14 @@
 
   // an errors answer (theme contract C3): clear the old errors, create the missing slots, fill them
   const SLOTS = '[id^="errors-"]';
+  const NOTE = "errors-__note__";
   const ROW = ".form-row, td";
   const main = () => document.querySelector(MAIN);
   document.body.addEventListener("admin-htmx:errors", function () {
     main().querySelectorAll(SLOTS).forEach((slot) => slot.replaceChildren());
-    main().querySelectorAll(".admin-htmx-errors").forEach((row) => row.classList.remove("errors", "admin-htmx-errors"));
+    // what is left is the stock markup of errors a page load printed
+    main().querySelectorAll("ul.errorlist, p.errornote").forEach((printed) => printed.remove());
+    main().querySelectorAll(".errors").forEach((row) => row.classList.remove("errors"));
   });
 
   // before htmx places the answer: a slot the theme does not print goes next to the element the server names
@@ -150,7 +272,12 @@
       const slot = document.createElement("div");
       slot.id = error.id;
       const anchor = error.dataset.anchor && document.getElementById(error.dataset.anchor);
-      (anchor ? anchor.closest(ROW) || anchor : main().querySelector("form")).prepend(slot);
+      const row = anchor && anchor.closest(ROW);
+      const note = document.getElementById(NOTE);
+      if (row) row.prepend(slot);
+      else if (anchor) anchor.matches("input, select, textarea") ? anchor.after(slot) : anchor.prepend(slot);
+      else if (note) note.after(slot);
+      else main().querySelector("form").prepend(slot);
     });
   });
 
@@ -159,9 +286,12 @@
     const filled = [...main().querySelectorAll(SLOTS)].filter((slot) => slot.childElementCount);
     filled.forEach((slot) => {
       const row = slot.closest(ROW);
-      if (row && !row.classList.contains("errors")) row.classList.add("errors", "admin-htmx-errors");
+      if (row) row.classList.add("errors");
+      for (let fold = slot.closest("details"); fold; fold = fold.parentElement.closest("details")) fold.open = true;
     });
-    if (filled.length) filled[0].scrollIntoView({ block: "center" });
+    htmx.trigger(main(), "admin-htmx:errors-placed", { slots: filled }); // a theme shows the parts it hides (C10)
+    const first = filled.find((slot) => slot.id !== NOTE);
+    if (first) first.scrollIntoView({ block: "center" });
   });
 
   // stock initialisers add document and window listeners on every call: the next swap removes them
@@ -176,9 +306,18 @@
       };
     });
     try {
-      init();
+      attempt(init);
     } finally {
       targets.forEach((target) => delete target.addEventListener);
+    }
+  }
+
+  // one widget that fails to initialise leaves the others their turn
+  function attempt(init) {
+    try {
+      init();
+    } catch (error) {
+      console.error(error);
     }
   }
 
@@ -204,7 +343,24 @@
       scoped(shortcuts.init);
     }
     const $ = window.django && window.django.jQuery;
-    if ($ && $.fn.djangoAdminSelect2) $(root).find(".admin-autocomplete").not("[name*=__prefix__]").djangoAdminSelect2();
+    const lookups = ".admin-autocomplete:not([name*=__prefix__], .select2-hidden-accessible)";
+    if ($ && $.fn.djangoAdminSelect2) attempt(() => $(root).find(lookups).djangoAdminSelect2());
+    if (!$ || !root.matches(PAGE)) return;
+    // a placed page: the sidebar filter, and a form's filter_horizontal, inline formsets and related-object links
+    if (window.initSidebarQuickFilter) attempt(window.initSidebarQuickFilter);
+    root.querySelectorAll("select.selectfilter, select.selectfilterstacked").forEach((el) => {
+      if (!window.SelectFilter || el.closest(".selector")) return;
+      scoped(() => window.SelectFilter.init(el.id, el.dataset.fieldName, parseInt(el.dataset.isStacked, 10)));
+    });
+    $(root).find(".js-inline-admin-formset").each(function () {
+      const { inlineType, inlineFormset } = $(this).data();
+      const stacked = inlineType === "stacked";
+      const inGroup = stacked ? ".inline-related" : ".tabular.inline-related tbody:first > tr.form-row";
+      const rows = `${inlineFormset.name}-group ${inGroup}`;
+      const formset = stacked ? "stackedFormset" : "tabularFormset";
+      if (!this.querySelector(".add-row")) attempt(() => $(rows)[formset](rows, inlineFormset.options));
+    });
+    attempt(() => $(root).find(".related-widget-wrapper select").trigger("change"));
   }
 
   document.body.addEventListener("htmx:afterSwap", function (evt) {
@@ -215,9 +371,10 @@
   });
 
   htmx.onLoad(function (root) {
-    if (!root.matches || !root.matches(MAIN)) return;
+    if (!root.matches || !root.matches(`${MAIN}, ${PAGE}`)) return;
     dialog.close();
-    if (root.getBoundingClientRect().top < 0) root.scrollIntoView();
+    messagesSlot();
     reinitialise(root);
+    if (root.matches(MAIN) && root.getBoundingClientRect().top < 0) root.scrollIntoView();
   });
 })();

@@ -31,7 +31,7 @@ from django.test.utils import CaptureQueriesContext, setup_test_environment
 from tests.testapp.seed import action, sales_form, seed
 
 RUNS = 30
-HX = {"HX-Request": "true"}
+HX = {"HX-Request": "true", "HX-Target": "content-main"}  # the content answer; any other target gets the page
 
 
 def measure(request, headers):

@@ -31,6 +31,59 @@ def test_a8_sort_filter_page_search_and_date_hierarchy(admin):
     assert admin.kept
 
 
+def answers_of(page):
+    """The list that collects ``(HX-Target sent, X-Admin-Htmx received)`` of each XHR of ``page``, redirects followed."""
+    seen = []
+
+    def collect(response):
+        """Record a final XHR response with the target its first request named."""
+        first = response.request.redirected_from or response.request
+        if first.resource_type == "xhr" and response.status < 300:
+            seen.append((first.headers.get("hx-target"), response.headers.get("x-admin-htmx")))
+
+    page.on("response", collect)
+    return seen
+
+
+def test_changelist_controls_place_the_page_region(admin):
+    """A sort and an action get the stock page: the heading follows and the Add link carries the filters."""
+    admin.goto(SALES)
+    page = admin.page
+    seen = answers_of(page)
+    admin.swap(lambda: page.click("#result_list thead th.column-slug a"))
+    expect(page.locator(".object-tools a.addlink")).to_have_attribute("href", re.compile(r"_changelist_filters=o%3D1$"))
+    admin.swap(lambda: admin.run_action("mark_posted"))
+    expect(page.locator(MESSAGES)).to_have_text("2 posted.")
+    assert set(seen) == {("content-start", None)}
+    assert admin.kept
+
+
+def test_changelist_controls_without_page_moves_get_content_answers(admin, monkeypatch):
+    """With ``htmx_page_moves = False`` a sort and an action swap the content region from content answers."""
+    monkeypatch.setattr(site.get_model_admin(Sales), "htmx_page_moves", False)
+    admin.goto(SALES)
+    page = admin.page
+    seen = answers_of(page)
+    admin.swap(lambda: page.click("#result_list thead th.column-slug a"))
+    assert "o=1" in admin.query
+    admin.swap(lambda: admin.run_action("mark_posted"))
+    expect(page.locator(MESSAGES)).to_have_text("2 posted.")
+    assert set(seen) == {("content-main", "content")}
+    assert admin.kept
+
+
+def test_changelist_control_keeps_the_scroll_position(admin):
+    """A control of the page leaves the scroll where it is; with the content scrolled away, its top comes into view."""
+    admin.goto(SALES)
+    page = admin.page
+    page.evaluate("scrollTo(0, 40)")
+    admin.swap(lambda: page.click("#result_list thead th.column-slug a"))
+    assert page.evaluate("scrollY") == 40
+    page.evaluate("scrollTo(0, document.body.scrollHeight)")
+    admin.swap(lambda: page.click(".paginator a:text-is('2')"))
+    assert page.evaluate("document.querySelector('#content-main').getBoundingClientRect().top") == 0
+
+
 def test_a8_action_runs_in_place(admin):
     """A8: an action returning None refreshes the region with its message."""
     admin.goto(SALES)
@@ -70,19 +123,36 @@ def test_a8_answer_updates_the_page_title(admin):
     assert admin.kept
 
 
-def test_a8_row_link_loads_the_change_form_page(admin):
-    """A8: a row link opens the change form as a page load, with its own title and heading."""
+def test_a8_row_link_shows_the_change_form_in_place(admin):
+    """A8: a row link shows the change form without a page load, with its own title, heading and history entry."""
     admin.goto(SALES)
-    admin.page.locator("#result_list tbody tr a[href*='/change/']").first.click()
+    entries = admin.page.evaluate("history.length")
+    admin.swap(lambda: admin.page.locator("#result_list tbody tr a[href*='/change/']").first.click())
     expect(admin.page).to_have_title(re.compile(r"\| Change sales \| Django site admin$"))
     expect(admin.page.locator("h1")).to_have_text("Change sales")
-    assert not admin.kept
+    assert admin.kept
+    assert admin.page.url.endswith("/change/")
+    assert admin.page.evaluate("history.length") == entries + 1
 
 
-def test_a8_back_reloads_the_previous_url(admin):
-    """A8: Back after two swaps loads the previous address as a whole page."""
+def test_a8_back_shows_the_previous_url(admin):
+    """A8: Back after two swaps shows the list of the previous address, fetched again, without a page load."""
     admin.goto(SALES)
     page = admin.page
+    admin.swap(lambda: page.click("#result_list thead th.column-slug a"))
+    sorted_query = admin.query
+    admin.swap(lambda: page.click("#changelist-filter a:text-is('Draft')"))
+    admin.swap(page.go_back)
+    assert admin.query == sorted_query
+    expect(page.locator(ROWS)).to_have_count(100)
+    assert admin.kept
+
+
+def test_a8_back_reloads_without_a_page_region(admin):
+    """A8: in a document without ``#content-start`` Back after two swaps loads the previous address as a page."""
+    admin.goto(SALES)
+    page = admin.page
+    page.evaluate("document.querySelector('#content-start').removeAttribute('id')")
     admin.swap(lambda: page.click("#result_list thead th.column-slug a"))
     sorted_query = admin.query
     admin.swap(lambda: page.click("#changelist-filter a:text-is('Draft')"))

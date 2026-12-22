@@ -6,6 +6,7 @@ from django.contrib.auth.models import Group, User
 from django.forms.models import BaseInlineFormSet
 from django.http import HttpResponse
 from django.shortcuts import render
+from django.urls import path
 
 from admin_htmx import HtmxAdminMixin
 
@@ -23,6 +24,16 @@ class SalesForm(forms.ModelForm):
         if cleaned.get("slug") and not cleaned["slug"].startswith("S-"):
             raise forms.ValidationError("Slug must start with S-.")
         return cleaned
+
+
+class ClientForm(forms.ModelForm):
+    """The client form; ``clean_notes()`` raises a field error inside the collapsed fieldset."""
+
+    def clean_notes(self):
+        """Notes say something other than "bad"."""
+        if self.cleaned_data["notes"] == "bad":
+            raise forms.ValidationError("Notes cannot be bad.")
+        return self.cleaned_data["notes"]
 
 
 class SalesItemForm(forms.ModelForm):
@@ -58,10 +69,13 @@ class SalesItemInline(admin.TabularInline):
 
 @admin.register(Client, site=site)
 class ClientAdmin(HtmxAdminMixin, admin.ModelAdmin):
-    """Clients; a client with sales is protected from deletion."""
+    """Clients; a client with sales is protected from deletion. The notes sit in a collapsed fieldset."""
 
+    form = ClientForm
+    fieldsets = [(None, {"fields": ["name"]}), ("More", {"classes": ["collapse"], "fields": ["notes"]})]
     list_display = ["name", "notes"]
     search_fields = ["name"]
+    save_as = True
 
 
 @admin.register(Tag, site=site)
@@ -82,6 +96,12 @@ class SalesAdmin(HtmxAdminMixin, admin.ModelAdmin):
     readonly_fields = ["band", "item_total"]
     actions = ["mark_posted", "export_csv", "confirm_page", "fail"]
     htmx_native_actions = ["export_csv"]
+    save_as = True
+
+    def get_urls(self):
+        """The stock URLs, and ``export/``: the CSV file behind a GET link."""
+        export = self.admin_site.admin_view(lambda request: self.export_csv(request, self.get_queryset(request)))
+        return [path("export/", export), *super().get_urls()]
 
     @admin.display(description="Band")
     def band(self, obj):

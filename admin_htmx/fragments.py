@@ -9,14 +9,17 @@ from django.template.response import TemplateResponse
 from django.utils.cache import patch_vary_headers
 from django.utils.html import format_html, format_html_join
 from django.utils.safestring import mark_safe
+from django.utils.translation import ngettext
 from django_htmx.http import HttpResponseClientRedirect, push_url, reselect, reswap, retarget, trigger_client_event
 from render_block import BlockNotFound, render_block_to_string
 
 ANSWER_HEADER = "X-Admin-Htmx"
+CONTENT_TARGET = "content-main"
 MESSAGES_SLOT = "admin-htmx-messages"
 DIALOG_BODY = "admin-htmx-dialog-body"
 DIALOG_CONTENT = "admin-htmx-dialog-content"
 ERRORS_EVENT = "admin-htmx:errors"
+ERRORS_NOTE = "__note__"
 
 
 def wants_fragment(request):
@@ -97,8 +100,11 @@ def form_errors(context):
 
 
 def errors(response, request):
-    """Errors answer: one out-of-band element per error and nothing else; the form on the page stays as typed."""
-    slots = form_errors(response.context_data)
+    """Errors answer: the error note, then one out-of-band element per error; the form on the page stays as typed."""
+    count = len(response.context_data["errors"])
+    text = ngettext("Please correct the error below.", "Please correct the errors below.", count)
+    note = (ERRORS_NOTE, "", format_html('<p class="errornote">{}</p>', text))
+    slots = [note, *form_errors(response.context_data)]
     html = '<div id="errors-{}" data-anchor="{}" hx-swap-oob="innerHTML">{}</div>'
     response.content = format_html_join("", html, slots)
     response[ANSWER_HEADER] = "errors"
@@ -110,10 +116,14 @@ def errors(response, request):
 def respond(request, response, answer=None, *, follow_same_page=False):
     """The htmx answer for a stock admin response; any other request keeps the stock response.
 
-    ``answer`` renders an unrendered TemplateResponse. A redirect becomes ``HX-Redirect``, unless
-    ``follow_same_page`` and it points to the requested path: the XHR then follows it.
+    ``answer`` renders an unrendered TemplateResponse; a content answer goes only to a request that targets
+    ``#content-main``. A redirect becomes ``HX-Redirect``, unless ``follow_same_page`` and it points to the requested
+    path: the XHR then follows it.
     """
     if wants_fragment(request):
+        # a request for the page region keeps the stock page: the script places it
+        if answer is content and request.htmx.target != CONTENT_TARGET:
+            answer = None  # pragma: no mutate
         if isinstance(response, HttpResponseRedirect):
             if not (follow_same_page and urlsplit(response.url).path in ("", request.path)):
                 response = HttpResponseClientRedirect(response.url)
@@ -122,5 +132,5 @@ def respond(request, response, answer=None, *, follow_same_page=False):
                 answer(response, request)
             except BlockNotFound:
                 pass  # a template without the block keeps the stock page
-    patch_vary_headers(response, ("HX-Request",))
+    patch_vary_headers(response, ("HX-Request", "HX-Target"))
     return response

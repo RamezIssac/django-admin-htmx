@@ -1,5 +1,6 @@
 from django import forms
 from django.forms.widgets import Script
+from django.urls import reverse
 
 from . import conf, fragments
 
@@ -9,6 +10,7 @@ class HtmxAdminMixin:
 
     htmx_enabled = True
     htmx_native_actions = ()
+    htmx_page_moves = True
 
     def htmx_respond(self, request, response, answer=None, *, follow_same_page=False):
         """The htmx answer for one of this admin's responses; the stock response when htmx is disabled."""
@@ -47,15 +49,17 @@ class HtmxAdminMixin:
 
     @property
     def media(self):
-        """The admin's media, then htmx and the package's script and stylesheet."""
+        """The admin's media, then htmx and the package's script (its options as data attributes) and stylesheet."""
         media = super().media
         if not self.htmx_enabled:
             return media
         htmx_script = conf.get("HTMX_SCRIPT")
-        script = Script(
-            "admin_htmx/admin_htmx.js",
-            defer=True,
-            **{"data-native-actions": ",".join(self.htmx_native_actions)},
-        )
+        options = {
+            "data-native-actions": ",".join(self.htmx_native_actions),
+            "data-admin-root": reverse(f"{self.admin_site.name}:index"),
+        }
+        if not self.htmx_page_moves:
+            options["data-page-moves"] = "off"
+        script = Script("admin_htmx/admin_htmx.js", defer=True, **options)
         js = [htmx_script, script] if htmx_script else [script]
         return media + forms.Media(css={"all": ["admin_htmx/admin_htmx.css"]}, js=js)
