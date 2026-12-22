@@ -70,13 +70,16 @@ def test_a8_answer_updates_the_page_title(admin):
     assert admin.kept
 
 
-def test_a8_row_link_loads_the_change_form_page(admin):
-    """A8: a row link opens the change form as a page load, with its own title and heading."""
+def test_a8_row_link_shows_the_change_form_in_place(admin):
+    """A8: a row link shows the change form without a page load, with its own title, heading and history entry."""
     admin.goto(SALES)
-    admin.page.locator("#result_list tbody tr a[href*='/change/']").first.click()
+    entries = admin.page.evaluate("history.length")
+    admin.swap(lambda: admin.page.locator("#result_list tbody tr a[href*='/change/']").first.click())
     expect(admin.page).to_have_title(re.compile(r"\| Change sales \| Django site admin$"))
     expect(admin.page.locator("h1")).to_have_text("Change sales")
-    assert not admin.kept
+    assert admin.kept
+    assert admin.page.url.endswith("/change/")
+    assert admin.page.evaluate("history.length") == entries + 1
 
 
 def test_a8_back_reloads_the_previous_url(admin):

@@ -87,9 +87,9 @@
     if (a.target || a.hasAttribute("download") || a.getAttribute("href").startsWith("#") || a.closest(OFF)) return;
     const url = new URL(a.getAttribute("href"), pageOf(a));
     const inPlace = samePage(url, a) && a.closest(`${MAIN}, #${DIALOG}`);
-    if (!inPlace && !a.closest(DIALOG_LINKS)) return;
+    if (inPlace || a.closest(DIALOG_LINKS)) send("GET", url.href, a);
+    else if (!pageMove(url)) return;
     evt.preventDefault();
-    send("GET", url.href, a);
   });
 
   document.addEventListener("submit", function (evt) {
@@ -165,12 +165,18 @@
   }
 
   // a move to another admin page: its stock page comes back and its region is placed
+  const inAdmin = (url) => url.origin === location.origin && url.pathname.startsWith(options.adminRoot);
   function pageMove(url) {
-    const inAdmin = url.origin === location.origin && url.pathname.startsWith(options.adminRoot);
-    const able = inAdmin && pageRegion() && !url.searchParams.has("_popup");
+    const able = inAdmin(url) && pageRegion() && !url.searchParams.has("_popup");
     if (able) send("GET", url.href, null, undefined, PAGE);
     return able;
   }
+
+  // a move the XHR cannot finish (the network, a redirect to another origin) is left to the browser
+  document.body.addEventListener("htmx:sendError", function (evt) {
+    const request = evt.detail.requestConfig;
+    if (request.headers["HX-Target"] === PAGE.slice(1) && request.verb === "get") location.assign(request.path);
+  });
 
   // a saved form or a deleted object answers with HX-Redirect: follow it as a page move
   document.body.addEventListener("htmx:beforeOnLoad", function (evt) {
@@ -189,13 +195,14 @@
     evt.preventDefault(); // htmx neither swaps nor logs the status of an answer handled here
     const html = (xhr.getResponseHeader("Content-Type") || "").startsWith("text/html");
     const page = html && new DOMParser().parseFromString(xhr.responseText, "text/html");
+    const get = evt.detail.requestConfig.verb === "get";
     const mine = turn;
     if (page && xhr.status < 400 && placeable(page)) {
       assets(page, xhr.responseURL).then(() => mine === turn && place(page, evt.detail)); // a later request wins
-    } else if (html) {
+    } else if (html && (!get || inAdmin(new URL(xhr.responseURL)))) {
       showPage(xhr.responseURL, xhr.responseText);
-    } else if (evt.detail.requestConfig.verb === "get") {
-      location.assign(xhr.responseURL);
+    } else if (get) {
+      location.assign(xhr.responseURL); // a file, or a page outside the admin
     } else {
       notice("The server answered with a file, which was not saved. List this action in htmx_native_actions.");
     }
@@ -285,7 +292,7 @@
       scoped(shortcuts.init);
     }
     const $ = window.django && window.django.jQuery;
-    if ($ && $.fn.djangoAdminSelect2) $(root).find(".admin-autocomplete").not("[name*=__prefix__]").djangoAdminSelect2();
+    if ($ && $.fn.djangoAdminSelect2) $(root).find(".admin-autocomplete").not("[name*=__prefix__], .select2-hidden-accessible").djangoAdminSelect2();
     if (!$ || !root.matches(PAGE)) return;
     // a placed page: the sidebar filter, and a form's filter_horizontal, inline formsets and related-object links
     if (window.initSidebarQuickFilter) window.initSidebarQuickFilter();

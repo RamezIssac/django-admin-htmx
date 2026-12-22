@@ -6,6 +6,7 @@ from django.contrib.auth.models import Group, User
 from django.forms.models import BaseInlineFormSet
 from django.http import HttpResponse
 from django.shortcuts import render
+from django.urls import path
 
 from admin_htmx import HtmxAdminMixin
 
@@ -96,6 +97,11 @@ class SalesAdmin(HtmxAdminMixin, admin.ModelAdmin):
     actions = ["mark_posted", "export_csv", "confirm_page", "fail"]
     htmx_native_actions = ["export_csv"]
     save_as = True
+
+    def get_urls(self):
+        """The stock URLs, and ``export/``: the CSV file behind a GET link."""
+        export = self.admin_site.admin_view(lambda request: self.export_csv(request, self.get_queryset(request)))
+        return [path("export/", export), *super().get_urls()]
 
     @admin.display(description="Band")
     def band(self, obj):
