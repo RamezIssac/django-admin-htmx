@@ -55,8 +55,8 @@
     return url.origin === page.origin && url.pathname === page.pathname;
   }
 
-  function send(verb, url, source, values) {
-    htmx.ajax(verb, url, { source, values, target: MAIN, select: MAIN, swap: "outerHTML" });
+  function send(verb, url, source, values, target = MAIN) {
+    htmx.ajax(verb, url, { source, values, target, select: target, swap: "outerHTML" });
   }
 
   // the script keeps the history: one entry per address shown, Back and Forward reload (D7)
@@ -163,6 +163,20 @@
     const how = { select: PAGE, selectOOB: sidebar, eventInfo: detail, contextElement: document.body };
     htmx.swap(pageRegion(), detail.xhr.responseText, { swapStyle: "outerHTML" }, how);
   }
+
+  // a move to another admin page: its stock page comes back and its region is placed
+  function pageMove(url) {
+    const inAdmin = url.origin === location.origin && url.pathname.startsWith(options.adminRoot);
+    const able = inAdmin && pageRegion() && !url.searchParams.has("_popup");
+    if (able) send("GET", url.href, null, undefined, PAGE);
+    return able;
+  }
+
+  // a saved form or a deleted object answers with HX-Redirect: follow it as a page move
+  document.body.addEventListener("htmx:beforeOnLoad", function (evt) {
+    const to = evt.detail.xhr.getResponseHeader("HX-Redirect");
+    if (to && pageMove(new URL(to, location.href))) evt.preventDefault();
+  });
 
   // an answer without X-Admin-Htmx is a page or a file: place the page's region, else let the browser have it (S14)
   let turn = 0;
@@ -299,7 +313,8 @@
     if (!root.matches || !root.matches(`${MAIN}, ${PAGE}`)) return;
     dialog.close();
     messagesSlot();
-    if (root.getBoundingClientRect().top < 0) root.scrollIntoView();
+    if (root.matches(PAGE)) scrollTo(0, 0);
+    else if (root.getBoundingClientRect().top < 0) root.scrollIntoView();
     reinitialise(root);
   });
 })();

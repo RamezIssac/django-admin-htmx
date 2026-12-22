@@ -1,5 +1,6 @@
 /* django-admin-htmx: request feedback only, no theme colours. */
-#content-main:has(.htmx-request) {
+#content-main:has(.htmx-request),
+body.htmx-request #content-start {
   opacity: 0.6;
   transition: opacity 0.2s ease-in;
 }

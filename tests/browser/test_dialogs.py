@@ -1,3 +1,5 @@
+import re
+
 from django.contrib.admin.models import CHANGE, LogEntry
 from django.contrib.contenttypes.models import ContentType
 from playwright.sync_api import expect
@@ -16,7 +18,7 @@ def open_dialog(admin, link):
 
 
 def test_a14_delete_link_opens_the_dialog(admin, data):
-    """A14: the change form's Delete link opens the dialog; Esc and "No, take me back" close it; confirm deletes."""
+    """A14: the Delete link opens the dialog; Esc and "No, take me back" close it; confirm moves to the changelist."""
     sales = data[0]
     admin.goto(f"{SALES}{sales.pk}/change/")
     page = admin.page
@@ -30,10 +32,12 @@ def test_a14_delete_link_opens_the_dialog(admin, data):
     expect(dialog).to_be_hidden()
     assert admin.kept
     open_dialog(admin, "a.deletelink")
-    with page.expect_navigation():
-        dialog.locator("input[type=submit]").click()
-    assert page.url.endswith(SALES)
+    dialog.locator("input[type=submit]").click()
+    expect(page).to_have_url(re.compile(re.escape(SALES) + "$"))
     expect(page.locator("ul.messagelist")).to_have_text(f"The sales “{sales}” was deleted successfully.")
+    expect(page.locator("h1")).to_have_text("Select sales to change")
+    expect(dialog).to_be_hidden()
+    assert admin.kept
     assert not Sales.objects.filter(pk=sales.pk).exists()
 
 

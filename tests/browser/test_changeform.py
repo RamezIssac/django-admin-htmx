@@ -40,9 +40,9 @@ def test_a19_errors_appear_at_their_fields(admin, data, tmp_path):
 
     page.fill("#id_slug", "S-777")
     page.fill("#id_items-0-quantity", "1")
-    with page.expect_navigation():
-        page.click("[name=_save]")
+    admin.swap(lambda: page.click("[name=_save]"))
     expect(page.locator("ul.messagelist")).to_contain_text("was changed successfully")
+    assert admin.kept
     sales.refresh_from_db()
     assert sales.slug == "S-777"
     assert sales.attachment.name.startswith("attachments/terms")
@@ -63,8 +63,7 @@ def test_a20_filter_horizontal_choices_survive_an_error_and_save(admin):
     expect(page.locator("#id_groups_to option")).to_have_count(2)
     assert admin.kept
     page.fill("#id_username", "carol")
-    with page.expect_navigation():
-        page.click("[name=_save]")
+    admin.swap(lambda: page.click("[name=_save]"))
     assert set(user.groups.values_list("name", flat=True)) == {"buyers", "auditors"}
 
 
