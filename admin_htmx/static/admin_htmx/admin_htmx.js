@@ -7,6 +7,7 @@
   const MAIN = "#content-main";
   const PAGE = "#content-start"; // the page region (theme contract C8): what differs between two admin pages
   const SCRIPT = 'script[src*="admin_htmx/admin_htmx.js"]';
+  const JQUERY_INIT = 'script[src*="admin/js/jquery.init.js"]';
   const SLOT = "admin-htmx-messages";
   const DIALOG = "admin-htmx-dialog";
   const OFF = '[data-admin-htmx="off"]';
@@ -148,20 +149,39 @@
     return pageRegion() && page.querySelector(PAGE) && script && script.dataset.pageMoves !== "off";
   }
 
-  // the stylesheets and scripts a fetched page has outside its region and the document lacks, loaded before the swap
-  function assets(page, base) {
-    const loads = [];
-    page.querySelectorAll('link[rel="stylesheet"][href], script[src]').forEach((el) => {
-      const attr = el.localName === "script" ? "src" : "href";
-      const url = new URL(el.getAttribute(attr), base).href;
-      if (el.closest(PAGE) || [...document.querySelectorAll(el.localName)].some((have) => have[attr] === url)) return;
+  function load(els) {
+    const loads = els.map((el) => {
       const copy = document.createElement(el.localName);
       [...el.attributes].forEach((a) => copy.setAttribute(a.name, a.value));
       copy.async = false; // scripts run in the page's order
-      loads.push(new Promise((done) => (copy.onload = copy.onerror = done)));
+      const loaded = new Promise((done) => (copy.onload = copy.onerror = done));
       document.head.append(copy);
+      return loaded;
     });
-    return Promise.race([Promise.all(loads), new Promise((done) => setTimeout(done, 3000))]);
+    return Promise.all(loads);
+  }
+
+  // the stylesheets and scripts a fetched page has outside its region and the document lacks, loaded before the swap
+  function assets(page, base) {
+    const missing = [...page.querySelectorAll('link[rel="stylesheet"][href], script[src]')].filter((el) => {
+      const attr = el.localName === "script" ? "src" : "href";
+      const url = new URL(el.getAttribute(attr), base).href;
+      return !el.closest(PAGE) && ![...document.querySelectorAll(el.localName)].some((have) => have[attr] === url);
+    });
+    // a script printed before jquery.init.js finds the admin's jQuery as the global one, as at a page load
+    const init = page.querySelector(JQUERY_INIT);
+    const admin$ = document.querySelector(JQUERY_INIT) && window.django && window.django.jQuery;
+    const before = (el) => el.localName === "script" && el.compareDocumentPosition(init) & Node.DOCUMENT_POSITION_FOLLOWING;
+    const early = admin$ && init ? missing.filter(before) : [];
+    const theirs = { jQuery: window.jQuery, $: window.$ };
+    if (early.length) window.jQuery = window.$ = admin$;
+    const loaded = load(early).then(() => {
+      if (early.length) Object.assign(window, theirs);
+      return load(missing.filter((el) => !early.includes(el)));
+    });
+    // one task later the ready handlers of the loaded scripts have run: the region arrives after them
+    const ready = loaded.then(() => new Promise((done) => setTimeout(done)));
+    return Promise.race([ready, new Promise((done) => setTimeout(done, 3000))]);
   }
 
   // a fetched page takes the place of the one in the document: its address, options, body class, breadcrumbs, region
@@ -279,9 +299,18 @@
       };
     });
     try {
-      init();
+      attempt(init);
     } finally {
       targets.forEach((target) => delete target.addEventListener);
+    }
+  }
+
+  // one widget that fails to initialise leaves the others their turn
+  function attempt(init) {
+    try {
+      init();
+    } catch (error) {
+      console.error(error);
     }
   }
 
@@ -307,10 +336,11 @@
       scoped(shortcuts.init);
     }
     const $ = window.django && window.django.jQuery;
-    if ($ && $.fn.djangoAdminSelect2) $(root).find(".admin-autocomplete").not("[name*=__prefix__], .select2-hidden-accessible").djangoAdminSelect2();
+    const lookups = ".admin-autocomplete:not([name*=__prefix__], .select2-hidden-accessible)";
+    if ($ && $.fn.djangoAdminSelect2) attempt(() => $(root).find(lookups).djangoAdminSelect2());
     if (!$ || !root.matches(PAGE)) return;
     // a placed page: the sidebar filter, and a form's filter_horizontal, inline formsets and related-object links
-    if (window.initSidebarQuickFilter) window.initSidebarQuickFilter();
+    if (window.initSidebarQuickFilter) attempt(window.initSidebarQuickFilter);
     root.querySelectorAll("select.selectfilter, select.selectfilterstacked").forEach((el) => {
       if (!window.SelectFilter || el.closest(".selector")) return;
       scoped(() => window.SelectFilter.init(el.id, el.dataset.fieldName, parseInt(el.dataset.isStacked, 10)));
@@ -319,9 +349,10 @@
       const { inlineType, inlineFormset } = $(this).data();
       const stacked = inlineType === "stacked";
       const rows = `${inlineFormset.name}-group ${stacked ? ".inline-related" : ".tabular.inline-related tbody:first > tr.form-row"}`;
-      if (!this.querySelector(".add-row")) $(rows)[stacked ? "stackedFormset" : "tabularFormset"](rows, inlineFormset.options);
+      const formset = stacked ? "stackedFormset" : "tabularFormset";
+      if (!this.querySelector(".add-row")) attempt(() => $(rows)[formset](rows, inlineFormset.options));
     });
-    $(root).find(".related-widget-wrapper select").trigger("change");
+    attempt(() => $(root).find(".related-widget-wrapper select").trigger("change"));
   }
 
   document.body.addEventListener("htmx:afterSwap", function (evt) {

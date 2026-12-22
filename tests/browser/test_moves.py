@@ -9,7 +9,7 @@ from playwright.sync_api import expect
 from tests.browser.conftest import MESSAGES
 from tests.conftest import DELIVERIES, SALES
 from tests.testapp.admin import site
-from tests.testapp.models import Sales
+from tests.testapp.models import Delivery, Sales
 
 ROWS = "#result_list tbody tr"
 ROW_LINK = "#result_list tbody tr a[href*='/change/']"
@@ -54,6 +54,7 @@ def test_row_link_places_the_form_with_its_chrome_and_widgets(admin, data):
     expect(page.locator(".field-date .datetimeshortcuts")).to_have_count(1)
     items = page.locator("#items-group tbody tr.form-row:not(.empty-form)")
     before = items.count()
+    expect(page.locator("#items-group .add-row a")).to_have_count(1)
     page.click("#items-group .add-row a")
     expect(items).to_have_count(before + 1)
     assert admin.kept
@@ -268,3 +269,35 @@ def test_back_to_a_deleted_object_shows_where_the_server_sends_it(admin, data):
     page.go_back()
     expect(page).to_have_url(re.compile(re.escape(f"{SALES}?q={sales.slug}") + "$"))
     expect(page.locator("h1")).to_have_text("Select sales to change")
+
+
+@pytest.mark.parametrize("theme_jquery", [False, True])
+def test_script_a_move_loads_gets_the_admin_jquery(admin, data, theme_jquery):
+    """select2 loaded for a moved-to form attaches to ``django.jQuery``; a theme's global jQuery stays as it was."""
+    errors = []
+    admin.goto(SALES)
+    page = admin.page
+    page.on("console", lambda message: errors.append(message.text) if message.type in ("error", "warning") else None)
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    assert page.evaluate("typeof django.jQuery.fn.select2") == "undefined"
+    if theme_jquery:
+        page.evaluate("window.jQuery = window.$ = Object.assign(() => {}, { theme: true, fn: {} })")
+    admin.swap(lambda: page.click(link_to(page, f"{DELIVERIES}{Delivery.objects.first().pk}/change/")))
+    expect(page.locator(".field-sales .select2-container")).to_have_count(1)
+    assert (
+        page.evaluate("[window.jQuery && window.jQuery.theme, window.$ && window.$.theme]")
+        == [theme_jquery or None] * 2
+    )
+    assert errors == []
+    assert admin.kept
+
+
+def test_widget_that_fails_leaves_the_others_their_turn(admin, data):
+    """A widget initialiser that throws after a move is logged, and the inline rows and date shortcuts still work."""
+    admin.goto(DELIVERIES)
+    page = admin.page
+    page.evaluate("() => { django.jQuery.fn.djangoAdminSelect2 = () => { throw new Error('no select2') } }")
+    admin.swap(lambda: page.click(link_to(page, f"{SALES}{data[0].pk}/change/")))
+    expect(page.locator("#items-group .add-row a")).to_have_count(1)
+    expect(page.locator(".field-date .datetimeshortcuts")).to_have_count(1)
+    assert admin.kept
