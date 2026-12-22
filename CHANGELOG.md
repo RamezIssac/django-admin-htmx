@@ -1,5 +1,35 @@
 # Changelog
 
+## Unreleased
+
+- Page moves (D6, reversed): moves between the pages of admins with the mixin travel by htmx. The script follows
+  `HX-Redirect` and every link under the admin root with a GET for the page region `#content-start`, and places the
+  stock page that comes back: its region, title, `<body>` class, stock breadcrumbs and sidebar, and the stylesheets
+  and scripts the document lacks, which load before the swap. Save, Save and continue editing, Save and add another,
+  Save as new, a confirmed delete, row links, Add, breadcrumbs and the sidebar need no page load.
+- Back and Forward (D7, reversed) fetch the page again as a page move and restore the scroll position.
+- Changelist controls (D2): in a document with the page region, filter, search, sort, paging, date hierarchy, actions
+  and list_editable saves get the stock page and place its region. The heading, the title and the object tools follow:
+  the Add link carries the current filters.
+- The server gives a content answer only to a request with `HX-Target: content-main` (D3), and responses vary on
+  `HX-Target`. Note: send `HX-Target: content-main` from your own htmx calls to a changelist, not `HX-Request` alone,
+  because a request with any other target now gets the stock page.
+- A page that cannot be placed replaces the document from the same request (D8, D12): a page without the script
+  (the index, an admin without the mixin, `htmx_enabled = False`, the login page), a page without `#content-start`,
+  a 404, a 500. A document without `#content-start` behaves as in 0.1.0a1.
+- `htmx_page_moves = False` on an admin keeps page loads for its pages and content answers for its changelist. The
+  script tag carries `data-admin-root`, and `data-page-moves="off"` for that switch.
+- Errors answers: the answer starts with the stock error note in `#errors-__note__`. A slot the script creates for a
+  field without a `.form-row` or `td` goes after the field, where 0.1.0a1 put it inside the field. A filled slot opens
+  its collapsed fieldset, and `admin-htmx:errors-placed` fires for themes that hide parts of a form. Errors a page
+  load printed are removed by the next errors answer.
+- Stock widgets after a page move: `filter_horizontal`, inline formsets, related-object links and the sidebar filter
+  are initialised again, each one guarded. select2 loaded by a move attaches to `django.jQuery`.
+- Theme contract: C3 gains `errors-__note__`, C4 covers `#content-start`, new C8 (the page region), C9 (chrome
+  outside the region), C10 (`admin-htmx:errors-placed`) and C11 (CSS scoped by the `<body>` class).
+- The Delete and History links open the dialog without their class in a document with the page region.
+- Development: the `dev` group pins `django-jazzy-tabler==0.4.1`; its title and heading misses are fixed there.
+
 ## 0.1.0a1 (2026-12-13)
 
 - Package skeleton: `admin_htmx` app, the `ADMIN_HTMX` setting with its `HTMX_SCRIPT` key, and the system checks
