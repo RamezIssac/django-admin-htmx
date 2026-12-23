@@ -145,7 +145,7 @@ def test_password_page_takes_no_check(admin_client, admin_user, root):
     typed = "Typed-Secret-417"
     form = {"password1": typed, "password2": typed, "usable_password": "true", "_validate": "password1"}
     response = admin_client.post(f"{root}/auth/user/{admin_user.pk}/password/", form, headers=HX)
-    assert response.status_code == 400
+    assert (response.status_code, response.content) == (400, b"The password page takes no live validation.")
     admin_user.refresh_from_db()
     assert not admin_user.check_password(typed)
 
