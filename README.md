@@ -7,7 +7,7 @@ with the part of it that changed, from the active theme's own templates, and the
 
 ## Status
 
-Alpha (`0.1.0a1` on PyPI; the page moves below are unreleased). Changelist work (filter, search, sort, paging, date
+Alpha (`0.2.0a1` on PyPI). Changelist work (filter, search, sort, paging, date
 hierarchy, actions, list_editable save) happens without a page load. Delete confirmations, action pages such as
 `delete_selected` and the object history open in a dialog. An invalid add or change form answers with its errors only,
 placed at their fields; the form keeps what was typed, added inline rows, selected files and widget state.
@@ -28,7 +28,7 @@ error page) replaces the document from the same request.
 ## Installation
 
 ```bash
-pip install django-admin-htmx==0.1.0a1
+pip install django-admin-htmx==0.2.0a1
 ```
 
 Note: pin the version or pass `--pre`, because pip skips alpha releases by default.
@@ -65,6 +65,8 @@ Note: set `htmx_page_moves = False` on an admin whose form has a widget that bin
 `htmx_enabled = False`, because the errors answers and dialogs then stay.
 
 How it works: [docs/DESIGN.md](docs/DESIGN.md). What a theme provides: [docs/theme-contract.md](docs/theme-contract.md).
+The stock admin needs nothing more. [django-jazzy-tabler](https://pypi.org/project/django-jazzy-tabler/) prints the
+page region from 0.4.2; on 0.4.1 moves between pages stay page loads, as with 0.1.0a1.
 Try it: [examples/demo](examples/demo/README.md).
 
 | Check | Fires when |
