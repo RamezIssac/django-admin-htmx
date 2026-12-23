@@ -17,6 +17,7 @@ class HtmxAdminMixin:
     htmx_native_actions = ()
     htmx_page_moves = True
     htmx_live_validation = False
+    htmx_preload = "press"
 
     def htmx_respond(self, request, response, answer=None, *, follow_same_page=False):
         """The htmx answer for one of this admin's responses; the stock response when htmx is disabled."""
@@ -97,8 +98,8 @@ class HtmxAdminMixin:
         return self.htmx_respond(request, response, fragments.password_errors if invalid else fragments.content)
 
     def check(self, **kwargs):
-        """The admin's own checks, then E003: live validation without its optional dependency."""
-        return [*super().check(**kwargs), *checks.live_validation(self)]
+        """The admin's own checks, then E003 (live validation without its extra) and E004 (``htmx_preload``)."""
+        return [*super().check(**kwargs), *checks.live_validation(self), *checks.preload(self)]
 
     @property
     def media(self):
@@ -115,6 +116,8 @@ class HtmxAdminMixin:
             options["data-page-moves"] = "off"
         if self.htmx_live_validation:
             options["data-live-validation"] = "on"
+        if self.htmx_preload != "press":
+            options["data-preload"] = self.htmx_preload
         script = Script("admin_htmx/admin_htmx.js", defer=True, **options)
         js = [htmx_script, script] if htmx_script else [script]
         return media + forms.Media(css={"all": ["admin_htmx/admin_htmx.css"]}, js=js)

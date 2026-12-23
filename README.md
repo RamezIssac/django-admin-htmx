@@ -21,6 +21,9 @@ The script fetches the stock page and places its page region `#content-start`. B
 and restore the scroll position. A page it cannot place (the index, an admin without the mixin, the login page, an
 error page) replaces the document from the same request.
 
+The request of a click on a link leaves when the mouse button goes down, and the click takes its answer
+(`htmx_preload`, [Preload](#preload)).
+
 ## Requirements
 
 - Python 3.11 to 3.13
@@ -58,6 +61,7 @@ from admin_htmx import HtmxAdminMixin
 class SalesAdmin(HtmxAdminMixin, admin.ModelAdmin):
     htmx_native_actions = ["export_csv"]  # actions that return a file
     htmx_live_validation = True  # check a field when it changes; needs django-admin-htmx[validation]
+    htmx_preload = "hover"  # send a link's request after a rest of the pointer; "press" is the default
 ```
 
 | Name | Default | Meaning |
@@ -66,8 +70,9 @@ class SalesAdmin(HtmxAdminMixin, admin.ModelAdmin):
 | `htmx_native_actions` | `()` | action names submitted as a normal page request (actions that return a file) |
 | `htmx_page_moves` | `True` | `False`: this admin's pages take no part in page moves. Links and saves on them are page loads, a move to one replaces the document, and its changelist gets content answers as in 0.1.0a1 |
 | `htmx_live_validation` | `False` | `True`: a changed field of the add or change form is validated by the server and shows its own errors. Needs the `validation` extra. No setting to add: `admin_api_mcp` stays out of `INSTALLED_APPS` |
+| `htmx_preload` | `"press"` | when the GET of a link leaves. `"press"`: when the mouse button goes down, before the click. `"hover"`: also after a rest of 65 ms of the pointer on the link. `"off"`: with the click |
 | `ADMIN_HTMX["HTMX_SCRIPT"]` | `"django_htmx/htmx-2.min.js"` | static path of htmx 2; `None` when the admin pages load it themselves |
-| `data-admin-htmx="off"` | | on a link, a form or an ancestor: a normal page request. On a field or an ancestor: no live validation starts from it |
+| `data-admin-htmx="off"` | | on a link, a form or an ancestor: a normal page request, and no preload. On a field or an ancestor: no live validation starts from it |
 | `data-admin-htmx="dialog"` | | on a link or an ancestor: the answer opens in the dialog |
 
 Note: list file-returning actions in `htmx_native_actions`, not left to the default, because an XHR response cannot
@@ -75,6 +80,34 @@ become a browser download.
 
 Note: set `htmx_page_moves = False` on an admin whose form has a widget that binds only at page load, not
 `htmx_enabled = False`, because the errors answers and dialogs then stay.
+
+### Preload
+
+A click is a press and a release, about 80 ms apart. The script sends the GET of a link at the press, and the click
+takes the answer that is on its way: one request per click. Measured in Chromium on the test app, a list of 100 rows,
+ms from the click to the usable page on a local connection / on one with a 150 ms round trip:
+
+| Theme, click | `"off"` | `"press"` (default) | `"hover"` |
+|---|---|---|---|
+| stock, sort a column | 73 / 281 | 42 / 197 | 42 / 42 |
+| stock, row link (list to form) | 60 / 260 | 36 / 179 | 36 / 35 |
+| stock, breadcrumb (form to list) | 57 / 265 | 31 / 184 | 29 / 29 |
+| django-jazzy-tabler, sort a column | 101 / 319 | 70 / 242 | 75 / 69 |
+| django-jazzy-tabler, row link (list to form) | 69 / 278 | 44 / 194 | 43 / 42 |
+| django-jazzy-tabler, breadcrumb (form to list) | 97 / 315 | 66 / 230 | 66 / 65 |
+
+- `htmx_preload = "hover"` on an admin also sends the request after the pointer has rested 65 ms on a link. A rest
+  that no click follows costs the server one page render. A pointer that leaves before the answer aborts the request,
+  and the browser's data saver switches the rest off.
+- The click takes an answer that is at most 5 seconds old. A save, an action, a move to another page and Back drop it.
+- Dialogs, redirects, the login page and error pages come out as without preload.
+- Touch: a tap sends its request with the click, a finger that scrolls sends none.
+- Messages: a preload shows and consumes no message. When one waits, the admin answers the preload with 204 and the
+  click sends its own request, which shows the message. A page outside the mixin (the index, an admin without the
+  mixin) shows a waiting message in its answer to a preload: a press that no click follows loses it.
+
+Note: mark a GET link of your own that changes data with `data-admin-htmx="off"`, not left as a plain link, because
+its request leaves at the press, and with `htmx_preload = "hover"` at a rest of the pointer, before any click.
 
 ### Live validation
 
@@ -101,6 +134,7 @@ Try it: [examples/demo](examples/demo/README.md).
 | `admin_htmx.E001` | `django_htmx.middleware.HtmxMiddleware` is missing from `MIDDLEWARE` |
 | `admin_htmx.E002` | `ADMIN_HTMX["HTMX_SCRIPT"]` points into `django_htmx` and `django_htmx` is missing from `INSTALLED_APPS` |
 | `admin_htmx.E003` | an admin sets `htmx_live_validation = True` and `admin_api_mcp.writes.dry_run_changeform` does not import (django-admin-api-mcp 0.2 or later is missing) |
+| `admin_htmx.E004` | an admin sets `htmx_preload` to a value other than `"press"`, `"hover"` and `"off"` |
 
 ## Development
 

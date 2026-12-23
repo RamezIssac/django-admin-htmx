@@ -94,21 +94,91 @@
     return Boolean(select) && (options.nativeActions || "").split(",").includes(select.value);
   }
 
+  // the request a click on a link becomes: its URL, and whether it is a page move; none for a link left to the browser
+  function asked(a) {
+    if (a.target || a.hasAttribute("download") || a.getAttribute("href").startsWith("#") || a.closest(OFF)) return null;
+    const url = new URL(a.getAttribute("href"), pageOf(a));
+    const inPlace = samePage(url, a) && a.closest(`${MAIN}, #${DIALOG}`);
+    const moves = !inPlace && !a.closest(DIALOG_LINKS);
+    return moves && !movable(url) ? null : { url, moves };
+  }
+
+  const plain = (evt) => !(evt.button || evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.altKey);
   document.addEventListener("click", function (evt) {
     const a = evt.target.closest("a[href]");
-    if (!a || evt.defaultPrevented || evt.button || evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.altKey) return;
+    if (!a || evt.defaultPrevented || !plain(evt)) return;
     if (dialog.contains(a) && a.matches(".cancel-link")) {
       evt.preventDefault();
       dialog.close();
       return;
     }
-    if (a.target || a.hasAttribute("download") || a.getAttribute("href").startsWith("#") || a.closest(OFF)) return;
-    const url = new URL(a.getAttribute("href"), pageOf(a));
-    const inPlace = samePage(url, a) && a.closest(`${MAIN}, #${DIALOG}`);
-    if (inPlace || a.closest(DIALOG_LINKS)) send("GET", url.href, a);
-    else if (!pageMove(url)) return;
+    const ask = asked(a);
+    if (!ask) return;
     evt.preventDefault();
+    clicking = true;
+    ask.moves ? pageMove(ask.url) : send("GET", ask.url.href, a);
+    clicking = false;
   });
+
+  // preload (S19): the GET a click on a link sends starts at the press, or after a rest of the pointer on the link
+  let early = null; // the preload: its URL, its start, its XHR and the promise of its end
+  let dwell = 0; // the timer of a rest
+  let clicking = false; // a click is sending its request, which takes the preload of its URL
+  const held = (url) => early && early.url === url && Date.now() - early.at < 5000; // it waits 5 seconds for its click
+  function drop() {
+    clearTimeout(dwell);
+    if (early) early.xhr.abort();
+    early = null;
+  }
+  function preload(url) {
+    if (held(url) || document.querySelector(BUSY)) return;
+    drop();
+    const xhr = new XMLHttpRequest();
+    xhr.open("GET", url);
+    const headers = { Request: "true", Target: PAGE.slice(1), "Current-URL": location.href, Preloaded: "true" };
+    Object.entries(headers).forEach(([name, value]) => xhr.setRequestHeader(`HX-${name}`, value));
+    early = { url, at: Date.now(), xhr, ended: new Promise((done) => xhr.addEventListener("loadend", done)) };
+    xhr.send();
+  }
+  function eager(evt) {
+    const a = evt.target.closest("a[href]");
+    if (!a || a.contains(evt.relatedTarget)) return; // a pointer that moves inside the link neither enters nor leaves
+    const press = evt.type === "mousedown";
+    if (!press && evt.pointerType !== "mouse") return; // a finger rests on nothing: its scroll leaves a pointerover
+    if (!press) clearTimeout(dwell);
+    if (evt.type === "pointerout") return void (early && early.xhr.readyState < 4 && drop());
+    const mode = options.preload;
+    const wanted = press ? mode !== "off" && plain(evt) : mode === "hover" && !(navigator.connection || {}).saveData;
+    const ask = wanted && pageRegion() && asked(a);
+    if (!ask || ask.url.pathname === `${options.adminRoot}logout/`) return;
+    if (press) preload(ask.url.href);
+    else dwell = setTimeout(preload, 65, ask.url.href); // a rest is 65 ms
+  }
+  ["mousedown", "pointerover", "pointerout"].forEach((type) => document.addEventListener(type, eager));
+
+  // the XHR of the click takes the answer of its preload, which htmx handles as its own; 204 or none: it asks again
+  function take(xhr) {
+    const { xhr: pre, ended } = early;
+    early = null;
+    let live = true;
+    xhr.send = (body) =>
+      ended.then(() => {
+        if (!live) return;
+        delete xhr.send;
+        delete xhr.abort;
+        if (!pre.status || pre.status === 204) return xhr.send(body);
+        const answer = ["status", "response", "responseText", "responseURL"];
+        answer.forEach((name) => Object.defineProperty(xhr, name, { get: () => pre[name] }));
+        xhr.getResponseHeader = (name) => pre.getResponseHeader(name);
+        xhr.getAllResponseHeaders = () => pre.getAllResponseHeaders();
+        xhr.onload();
+      });
+    xhr.abort = () => {
+      live = false;
+      pre.abort();
+      xhr.onabort();
+    };
+  }
 
   document.addEventListener("submit", function (evt) {
     const form = evt.target;
@@ -207,8 +277,9 @@
 
   // a move to another admin page: its stock page comes back and its region is placed
   const inAdmin = (url) => url.origin === location.origin && url.pathname.startsWith(options.adminRoot);
+  const movable = (url) => inAdmin(url) && pageRegion() && !url.searchParams.has("_popup");
   function pageMove(url, back = false, top = 0) {
-    const able = inAdmin(url) && pageRegion() && !url.searchParams.has("_popup");
+    const able = movable(url);
     if (able) {
       send("GET", url.href);
       move = { back, top };
@@ -235,6 +306,8 @@
     if (!isCheck(evt)) {
       turn++;
       fresh = new WeakSet(); // the answer of a save or a move says more than a check sent before it
+      if (clicking && held(evt.detail.pathInfo.requestPath)) take(evt.detail.xhr);
+      drop(); // any other request ends the preload (S19)
     } else if (document.querySelector(BUSY)) evt.preventDefault(); // no check starts while another request runs
     else fresh.add(evt.detail.xhr);
   });

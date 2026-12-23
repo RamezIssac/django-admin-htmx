@@ -49,3 +49,17 @@ def live_validation(model_admin):
             )
         ]
     return []
+
+
+def preload(model_admin):
+    """E004: ``htmx_preload`` is none of ``press``, ``hover`` and ``off``."""
+    if model_admin.htmx_preload in ("press", "hover", "off"):
+        return []
+    return [
+        Error(
+            f"htmx_preload is {model_admin.htmx_preload!r}.",
+            hint='Set htmx_preload to "press", "hover" or "off".',
+            obj=model_admin.__class__,
+            id="admin_htmx.E004",
+        )
+    ]
