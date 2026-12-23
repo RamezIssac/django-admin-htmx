@@ -12,6 +12,8 @@
   const DIALOG = "admin-htmx-dialog";
   const OFF = '[data-admin-htmx="off"]';
   const DIALOG_LINKS = '[data-admin-htmx="dialog"], a.deletelink, a.historylink';
+  const CHECK = "_validate"; // the parameter of a live validation request, a check (S18)
+  const isCheck = (evt) => evt.detail.requestConfig.formData.has(CHECK);
 
   htmx.config.historyCacheSize = 0;
   htmx.config.refreshOnHistoryMiss = true;
@@ -228,7 +230,14 @@
 
   // an answer without X-Admin-Htmx is a page or a file: place the page's region, else let the browser have it (S14)
   let turn = 0;
-  document.body.addEventListener("htmx:beforeRequest", () => turn++);
+  let fresh = new WeakSet(); // the checks in flight (S18) that no other request has overtaken
+  document.body.addEventListener("htmx:beforeRequest", function (evt) {
+    if (!isCheck(evt)) {
+      turn++;
+      fresh = new WeakSet(); // the answer of a save or a move says more than a check sent before it
+    } else if (document.querySelector(BUSY)) evt.preventDefault(); // no check starts while another request runs
+    else fresh.add(evt.detail.xhr);
+  });
   document.body.addEventListener("htmx:beforeSwap", function (evt) {
     const xhr = evt.detail.xhr;
     const answer = xhr.getResponseHeader("X-Admin-Htmx");
@@ -254,6 +263,7 @@
   const SLOTS = '[id^="errors-"]';
   const NOTE = "errors-__note__";
   const ROW = ".form-row, td";
+  const SHOWN = `${SLOTS}:not(#${NOTE}) > *, ul.errorlist`; // an error on the page: in a slot, or as a page printed it
   const main = () => document.querySelector(MAIN);
   document.body.addEventListener("admin-htmx:errors", function () {
     main().querySelectorAll(SLOTS).forEach((slot) => slot.replaceChildren());
@@ -265,9 +275,14 @@
   // before htmx places the answer: a slot the theme does not print goes next to the element the server names
   document.body.addEventListener("htmx:beforeSwap", function (evt) {
     if (evt.detail.xhr.getResponseHeader("X-Admin-Htmx") !== "errors") return;
+    if (isCheck(evt) && !fresh.has(evt.detail.xhr)) {
+      evt.preventDefault(); // a check another request overtook says nothing
+      return;
+    }
     const answer = document.createElement("template");
     answer.innerHTML = evt.detail.serverResponse;
     answer.content.querySelectorAll(SLOTS).forEach((error) => {
+      document.getElementById(`id_${error.id.slice(7)}_error`)?.remove(); // the field's list, as a page printed it
       if (document.getElementById(error.id)) return;
       const slot = document.createElement("div");
       slot.id = error.id;
@@ -284,14 +299,59 @@
   document.body.addEventListener("htmx:afterSwap", function (evt) {
     if (evt.detail.xhr.getResponseHeader("X-Admin-Htmx") !== "errors") return;
     const filled = [...main().querySelectorAll(SLOTS)].filter((slot) => slot.childElementCount);
+    main().querySelectorAll(".errors").forEach((row) => row.querySelector(SHOWN) || row.classList.remove("errors"));
     filled.forEach((slot) => {
       const row = slot.closest(ROW);
       if (row) row.classList.add("errors");
       for (let fold = slot.closest("details"); fold; fold = fold.parentElement.closest("details")) fold.open = true;
     });
+    if (isCheck(evt)) {
+      // a check (S18) leaves the view where it is; the note of the last save goes with the last error
+      unchecked.clear();
+      if (!main().querySelector(SHOWN)) main().querySelectorAll("p.errornote").forEach((note) => note.remove());
+      return;
+    }
     htmx.trigger(main(), "admin-htmx:errors-placed", { slots: filled }); // a theme shows the parts it hides (C10)
     const first = filled.find((slot) => slot.id !== NOTE);
     if (first) first.scrollIntoView({ block: "center" });
+  });
+
+  // live validation (S18): the server checks a changed field of the add or change form and saves nothing
+  const checker = document.body.appendChild(document.createElement("span")); // the source of every check
+  checker.id = "admin-htmx-check";
+  checker.setAttribute("hx-sync", "this:queue last"); // a check waits for the one in flight: answers land in order
+  const BUSY = `.htmx-request:not(#${checker.id})`; // a request in flight that is not a check
+  const unchecked = new Set(); // the fields changed since the last answered check
+  const sent = new WeakMap(); // the value each field had at its last check
+  function check(field) {
+    const form = field.form;
+    const skipped = ["file", "password"].includes(field.type) || field.closest(`${OFF}, .selector`);
+    if (options.liveValidation !== "on" || !form || !form.closest(MAIN) || !field.name || skipped) return;
+    const url = new URL(form.getAttribute("action") || "", location.href);
+    const posts = (form.getAttribute("method") || "").toLowerCase() === "post";
+    const ownForm = posts && samePage(url, form) && /\/(add|change)\/$/.test(url.pathname);
+    if (!ownForm || field.name.includes("__prefix__")) return;
+    // the form as a submit sends it, without files and passwords, with every chosen option of a filter_horizontal
+    const data = new FormData(form);
+    [...data].forEach(([name, value]) => value instanceof File && data.delete(name));
+    form.querySelectorAll("input[type=password]").forEach((secret) => data.delete(secret.name));
+    form.querySelectorAll(".selector-chosen select").forEach((box) => {
+      data.delete(box.name);
+      [...box.options].forEach((option) => data.append(box.name, option.value));
+    });
+    unchecked.add(field.name).forEach((name) => data.append(CHECK, name));
+    sent.set(field, field.value);
+    htmx.ajax("POST", url.href, { source: checker, values: data, swap: "none ignoreTitle:true" });
+  }
+  document.addEventListener("change", (evt) => check(evt.target));
+  // a script that fills an input (the stock calendar and clock) fires no change: the input is checked when left
+  document.addEventListener("focusout", function (evt) {
+    const field = evt.target;
+    if ("defaultValue" in field && field.value !== (sent.get(field) ?? field.defaultValue)) check(field);
+  });
+  // select2 reports a choice through events of its jQuery alone, which no native listener hears
+  new Set([window.jQuery, window.django && window.django.jQuery]).forEach(($) => {
+    if ($) $(document).on("select2:select select2:unselect", (evt) => check(evt.target));
   });
 
   // stock initialisers add document and window listeners on every call: the next swap removes them
@@ -374,6 +434,7 @@
     if (!root.matches || !root.matches(`${MAIN}, ${PAGE}`)) return;
     dialog.close();
     messagesSlot();
+    unchecked.clear();
     reinitialise(root);
     if (root.matches(MAIN) && root.getBoundingClientRect().top < 0) root.scrollIntoView();
   });
