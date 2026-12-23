@@ -116,3 +116,12 @@ def test_admin_without_a_password_view_is_untouched(data):
     assert not [url for url in sales.get_urls() if "password" in str(url.pattern)]
     with pytest.raises(AttributeError):
         sales.user_change_password(None, data[0].pk)
+
+
+def test_form_url_reaches_the_form(rf, admin_user, target):
+    """A ``form_url`` passed to the view becomes the form's ``action``."""
+    user, url = target
+    request = rf.get(url)
+    request.user = admin_user
+    response = site.get_model_admin(User).user_change_password(request, str(user.pk), "/elsewhere/")
+    assert 'action="/elsewhere/"' in response.render().content.decode()
