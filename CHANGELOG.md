@@ -17,6 +17,7 @@
   fires for an admin with the switch on and without it.
 - A POST of the add or change form that carries `_validate` saves nothing in any configuration: 400 with live
   validation or htmx off, 403 without the permission of the Save or without the CSRF token, 404 for a missing object.
+  The user password page takes no check: a POST there that carries `_validate` answers 400.
 - A check sends no file and no value of a password input, and every chosen option of a `filter_horizontal` box. A
   form placed by a page move, a field of an inline row, a row added on the page, a select2 choice and a date set by
   the stock calendar are checked. Checks queue behind each other, none starts while another request runs, and the

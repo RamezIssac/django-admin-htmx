@@ -37,7 +37,7 @@ class HtmxAdminMixin:
         ``_saveasnew`` keeps the stock page: an invalid save-as-new turns the page into an add form. A POST that
         carries ``_validate`` is a live validation and never reaches the stock view.
         """
-        if request.method == "POST" and fragments.VALIDATE in request.POST:
+        if fragments.VALIDATE in request.POST:
             return self.htmx_validate(request, object_id)
         response = super().changeform_view(request, object_id, form_url, extra_context)
         if request.method != "POST":
@@ -82,8 +82,11 @@ class HtmxAdminMixin:
     def user_change_password(self, request, id, form_url=""):
         """The password page of ``UserAdmin``: the admin's media in its head, and errors and moves as on the change form.
 
-        ``htmx_enabled = False`` and ``htmx_page_moves = False`` keep the stock page, without the script.
+        ``htmx_enabled = False`` and ``htmx_page_moves = False`` keep the stock page, without the script. A POST that
+        carries ``_validate`` answers 400: the page takes no live validation.
         """
+        if fragments.VALIDATE in request.POST:
+            return HttpResponseBadRequest("The password page takes no live validation.")
         response = super().user_change_password(request, id, form_url)
         if not (self.htmx_enabled and self.htmx_page_moves):
             return response

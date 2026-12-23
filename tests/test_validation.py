@@ -139,6 +139,17 @@ def test_a28_switched_off_answers_400_and_saves_nothing(admin_client, url):
     assert not response.wsgi_request.user.groups.model.objects.exists()
 
 
+@pytest.mark.parametrize("root", ["/admin", "/live"])
+def test_password_page_takes_no_check(admin_client, admin_user, root):
+    """D17: a valid POST of the user password page that carries ``_validate`` answers 400 and the password stays."""
+    typed = "Typed-Secret-417"
+    form = {"password1": typed, "password2": typed, "usable_password": "true", "_validate": "password1"}
+    response = admin_client.post(f"{root}/auth/user/{admin_user.pk}/password/", form, headers=HX)
+    assert response.status_code == 400
+    admin_user.refresh_from_db()
+    assert not admin_user.check_password(typed)
+
+
 def test_a_check_saves_nothing_without_the_htmx_header(admin_client, data):
     """A POST that carries ``_validate`` is a check for any client: a page request with a valid form saves nothing."""
     sales = Sales.objects.count()

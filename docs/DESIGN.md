@@ -53,6 +53,7 @@ heading sits outside `#content-main` (theme contract C7) and stays in place acro
 | `delete_view` | redirect (the object is deleted) | client redirect |
 | `user_change_password` (`UserAdmin`) | `TemplateResponse` | its template extended by `admin_htmx/page_with_media.html` (D13); then content for `HX-Target: content-main`, else unchanged (page) |
 | `user_change_password` POST | `TemplateResponse` whose `form` has errors | errors |
+| `user_change_password` POST that carries `_validate` | not called | 400 |
 | `user_change_password` | redirect (the password is saved, or the form data conflicts) | client redirect |
 | any of them | redirect not covered above | client redirect |
 | any of them | anything else (rendered `HttpResponse`, file, error, template without a `content` block) | unchanged |
@@ -84,6 +85,9 @@ The whole form is validated. The answer holds one element per field that owns an
 field's `ErrorList`, empty for a valid field. A field with several inputs answers to each of their names
 (`when_0`, `when_1`). A name no field owns gets no element. Non-field errors, the errors of other fields, the note
 and `HX-Trigger` are left to the answer of a Save.
+
+The user password page takes no check: the script starts none there (S18), and a POST of `user_change_password` that
+carries `_validate` answers 400 and saves nothing.
 
 ## Client behaviour (`admin_htmx/static/admin_htmx/admin_htmx.js`)
 
@@ -141,7 +145,7 @@ the page's text and background colours.
 | D14 | Live validation is off by default (`htmx_live_validation`) and runs `admin_api_mcp.writes.dry_run_changeform` of django-admin-api-mcp, an optional dependency (`django-admin-htmx[validation]`, check E003) | A hard dependency: every install would bring the MCP SDK for one function. A copy of the dry run in this package: the pipeline would have two owners. The stock view inside a rolled-back transaction: `save_model`, the log entry and the message run on every check |
 | D15 | A POST that carries `_validate` saves nothing in any configuration: the mixin answers it before the stock view, with 400 when live validation or htmx is off | The stock view for an admin with the switch off: it saves a valid form |
 | D16 | A check validates the whole form and answers with the errors of the named fields only. Non-field errors, the errors of fields the user has not changed and the note come with a Save; the note goes when a check clears the last error on the page | The note and every error in each answer: an add form would fill with errors of fields the user has not reached |
-| D17 | A check sends no file and no value of a password input, and none starts from them. The server validates the form without them | Passwords in every check: a typed or autofilled secret would leave the browser on each field change, before the user submits, and password validators would run each time |
+| D17 | A check sends no file and no value of a password input, and none starts from them. The server validates the form without them. The user password page takes no check | Passwords in every check: a typed or autofilled secret would leave the browser on each field change, before the user submits, and password validators would run each time |
 | D18 | Checks are not aborted. They queue on their own source element, the last one waiting carries the fields of the ones it replaced, none starts while another request runs, and the answer of a check that a Save or a move overtook is dropped | `hx-sync` replace, as for the other requests: htmx logs each aborted request as an error, and a Save right after a change would abort a check every time. A change dropped while a check runs: the field would keep the older answer |
 
 `docs/DECISIONS.md` names the test that enforces each decision. `docs/theme-contract.md` lists what a theme provides.

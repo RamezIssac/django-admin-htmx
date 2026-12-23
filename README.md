@@ -81,8 +81,8 @@ Note: set `htmx_page_moves = False` on an admin whose form has a widget that bin
 A check posts the form to its own URL with `_validate=<field name>`. The server validates the whole form inside a
 transaction it rolls back and answers with the errors of the named field: about 150 bytes and 3 ms on the test app,
 against 35 KB and 20 ms for the page of the invalid form. The user needs the permission the Save needs. A check sends
-no file and no value of a password input. Non-field errors and the errors of fields the user has not changed come
-with the Save.
+no file and no value of a password input, and the user password page takes no check. Non-field errors and the errors
+of fields the user has not changed come with the Save.
 
 Note: guard a `clean()` or a `validate_changeform()` that sends mail, calls another service or adds a message with
 `getattr(request, "is_dry_run", False)`, not left as it is, because a check runs the form's validation on every

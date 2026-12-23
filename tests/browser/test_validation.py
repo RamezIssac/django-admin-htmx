@@ -139,7 +139,8 @@ def test_error_of_the_last_save_clears_when_the_field_becomes_valid(theme, admin
     assert admin.kept
 
 
-def test_errors_a_page_load_printed_clear_too(admin, data, console):
+@pytest.mark.parametrize("theme", ["stock"], indirect=True)
+def test_errors_a_page_load_printed_clear_too(theme, admin, data, console):
     """The stock markup of an error a page load printed goes when a check finds its field valid."""
     admin.goto(f"{LIVE}{data[0].pk}/change/")
     page = admin.page
@@ -260,6 +261,25 @@ def test_a29_files_and_passwords_stay_in_the_browser(theme, admin, data, tmp_pat
     change(page, "#id_date", "no")
     assert len(checks) == 2 and "attachment" not in checks[1]
     assert page.eval_on_selector("#id_attachment", "input => input.files.length") == 1
+
+
+def test_password_page_starts_no_check(theme, admin, console):
+    """D17: on the user password page of an admin with live validation, no field starts a check."""
+    user = User.objects.create_user("target", password="old-password-1")
+    page = admin.page
+    checks = checks_of(page)
+    admin.goto(f"/live/auth/user/{user.pk}/password/")
+    assert page.locator("script[data-live-validation=on]").count() == 1
+    for field in ("#id_password1", "#id_password2"):
+        page.fill(field, "Typed-Secret-417")
+        page.locator(field).blur()
+    choice = page.locator("#id_usable_password input[value=false]")  # django-jazzy-tabler 0.4.2 prints no choice
+    if theme == "stock":
+        choice.check()
+    page.wait_for_timeout(300)
+    assert checks == []
+    user.refresh_from_db()
+    assert user.check_password("old-password-1")
 
 
 def test_filter_horizontal_sends_every_chosen_option(theme, admin, console):

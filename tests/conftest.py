@@ -16,8 +16,9 @@ THEMES = {"stock": [], "jazzy-tabler": ["jazzy_tabler"]}
 
 @pytest.fixture(params=THEMES)
 def theme(request, settings):
-    """The admin theme in front of the stock one."""
-    settings.INSTALLED_APPS = [*THEMES[request.param], *settings.INSTALLED_APPS]
+    """The admin theme in front of the stock one, whichever theme the settings module starts with."""
+    stock = [app for app in settings.INSTALLED_APPS if app != "jazzy_tabler"]
+    settings.INSTALLED_APPS = [*THEMES[request.param], *stock]
     return request.param
 
 
