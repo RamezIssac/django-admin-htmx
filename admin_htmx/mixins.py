@@ -47,6 +47,20 @@ class HtmxAdminMixin:
         """The object history opens in the dialog."""
         return self.htmx_respond(request, super().history_view(request, object_id, extra_context), fragments.dialog)
 
+    def user_change_password(self, request, id, form_url=""):
+        """The password page of ``UserAdmin``: the admin's media in its head, and errors and moves as on the change form.
+
+        ``htmx_enabled = False`` and ``htmx_page_moves = False`` keep the stock page, without the script.
+        """
+        response = super().user_change_password(request, id, form_url)
+        if not (self.htmx_enabled and self.htmx_page_moves):
+            return response
+        if context := fragments.context(response):
+            context.update(admin_htmx_media=self.media, admin_htmx_page=response.template_name)
+            response.template_name = "admin_htmx/page_with_media.html"
+        invalid = request.method == "POST" and context.get("form") and context["form"].errors
+        return self.htmx_respond(request, response, fragments.password_errors if invalid else fragments.content)
+
     @property
     def media(self):
         """The admin's media, then htmx and the package's script (its options as data attributes) and stylesheet."""

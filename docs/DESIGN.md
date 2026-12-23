@@ -12,15 +12,15 @@ that comes back by htmx in the page region `#content-start`: moves between admin
 | page | the stock page, unchanged | no `X-Admin-Htmx` | a request for `#content-start`: a move to another admin page, a changelist control (filter, search, sort, page, date hierarchy, facets, action result, list_editable save), an invalid save as new |
 | content | `<title>{title block}</title><div id="admin-htmx-messages" hx-swap-oob="innerHTML">{messages block}</div>{content block}` | `X-Admin-Htmx: content` | the same changelist controls when the request is for `#content-main`: a document without the page region, `htmx_page_moves = False` |
 | dialog | the messages slot, then `<div id="admin-htmx-dialog-content" data-title="{context title}">{content block}</div>` | `X-Admin-Htmx: dialog`, `HX-Retarget: #admin-htmx-dialog-body`, `HX-Reselect: #admin-htmx-dialog-content`, `HX-Reswap: innerHTML`, `HX-Push-Url: false` | delete confirmation, action pages (`delete_selected`), object history |
-| errors | `<div id="errors-__note__" hx-swap-oob="innerHTML"><p class="errornote">{stock note}</p></div>`, then one `<div id="errors-{slot}" data-anchor="{element id}" hx-swap-oob="innerHTML">{ErrorList}</div>` per error, nothing else | `X-Admin-Htmx: errors`, `HX-Reswap: none`, `HX-Push-Url: false`, `HX-Trigger: {"admin-htmx:errors": {}}` | invalid add or change form |
-| client redirect | empty | `HX-Redirect: <url>` | saved add or change form, deleted object |
+| errors | `<div id="errors-__note__" hx-swap-oob="innerHTML"><p class="errornote">{stock note}</p></div>`, then one `<div id="errors-{slot}" data-anchor="{element id}" hx-swap-oob="innerHTML">{ErrorList}</div>` per error, nothing else | `X-Admin-Htmx: errors`, `HX-Reswap: none`, `HX-Push-Url: false`, `HX-Trigger: {"admin-htmx:errors": {}}` | invalid add or change form, invalid user password form |
+| client redirect | empty | `HX-Redirect: <url>` | saved add or change form, deleted object, saved user password |
 
 `admin_htmx/fragments.py` owns the answer shapes and headers.
 
 Error slots: a field's slot is `form.add_prefix(name)` (`date`, `items-0-quantity`); the main form's non-field errors
 use `__all__`, an inline row's `{prefix}-{i}-__all__`, a formset's own errors `{prefix}-__all__`. The error markup is
 Django's `ErrorList` rendering, the same markup the theme prints. The bound forms come from the stock response's
-context (`adminform.form`, `inline_admin_formsets[*].formset`). `data-anchor` names the element the error belongs
+context (`adminform.form`, `inline_admin_formsets[*].formset`; `form` on the user password page). `data-anchor` names the element the error belongs
 next to: the field's widget, an inline row's first visible field, the inline group (`{prefix}-group`), or none for
 the main form's non-field errors. The note is the stock "Please correct the error below." in its singular or plural.
 
@@ -48,11 +48,15 @@ heading sits outside `#content-main` (theme contract C7) and stays in place acro
 | `changeform_view` | redirect | client redirect |
 | `delete_view`, `history_view` | `TemplateResponse` | dialog |
 | `delete_view` | redirect (the object is deleted) | client redirect |
+| `user_change_password` (`UserAdmin`) | `TemplateResponse` | its template extended by `admin_htmx/page_with_media.html` (D13); then content for `HX-Target: content-main`, else unchanged (page) |
+| `user_change_password` POST | `TemplateResponse` whose `form` has errors | errors |
+| `user_change_password` | redirect (the password is saved, or the form data conflicts) | client redirect |
 | any of them | redirect not covered above | client redirect |
 | any of them | anything else (rendered `HttpResponse`, file, error, template without a `content` block) | unchanged |
 
 Every response of these views carries `Vary: HX-Request, HX-Target`. A template without a `messages` block answers
 with an empty messages slot. `htmx_enabled = False` returns the stock responses untouched and adds no media.
+`htmx_enabled = False` and `htmx_page_moves = False` keep the stock user password page, which prints no media.
 
 ## Client behaviour (`admin_htmx/static/admin_htmx/admin_htmx.js`)
 
@@ -104,5 +108,6 @@ the page's text and background colours.
 | D10 | htmx 2, the file django-htmx ships (`django_htmx/htmx-2.min.js`). All htmx calls live in the one script | htmx 4: not verified |
 | D11 | Themes conform to the stock ids (`#content-main`, `#content-start`). The package holds no per-theme selector map | A settings map of selectors per theme: the theme's DOM would be described in two places |
 | D12 | A page that cannot be placed replaces the document: a page without the script (the index, an admin without the mixin, `htmx_enabled = False`, the login page), a page without `#content-start`, `htmx_page_moves = False`, a 404, a 500 | The script on every admin page through a theme include: an admin without the mixin would get page answers it did not ask for |
+| D13 | The user password page prints the admin's media through `admin_htmx/page_with_media.html`, which extends the page's own template (the theme's, or `change_user_password_template`) and adds the media to `extrahead`, with the CSP nonce on Django 6.0 and later | A copy of the password template per theme; the script on every admin page through a theme include (D12) |
 
 `docs/DECISIONS.md` names the test that enforces each decision. `docs/theme-contract.md` lists what a theme provides.
