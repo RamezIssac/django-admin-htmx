@@ -15,6 +15,8 @@ What an admin theme provides for django-admin-htmx. The stock Django admin theme
 | C9 | Chrome outside the region that depends on the page (an active sidebar link) follows the move on `htmx:load` for `#content-start` | handled by the script | the chrome shows the state of the page the document was loaded with |
 | C10 | A theme that hides part of a form (tabs, an accordion) shows the part with the first error on the `admin-htmx:errors-placed` event | the script opens the closed `<details>` of a collapsed fieldset | the errors of a hidden part stay hidden until the user opens it |
 | C11 | Page-specific CSS is scoped by the `<body>` class. The script copies the fetched page's `<body>` class | yes | a stylesheet of an earlier page, which stays loaded, styles the next one |
+| C12 | A widget that sets a field's value from a script reports it on the field: a bubbling `change` event, or select2's `select2:select` and `select2:unselect` | the calendar and clock fill the input without an event: the script checks an input whose value changed when it is left | live validation checks the field at the next Save |
+| C13 | A `filter_horizontal` box keeps the stock classes `.selector` and `.selector-chosen` | yes | a check of live validation sends only the selected options of the box |
 
 C2 and C3 put the id on the element that already prints the messages or errors: one place in the theme's template
 defines where they appear, for page loads and for fragments.
@@ -53,11 +55,22 @@ A script of the admin that the fetched page prints before `admin/js/jquery.init.
 A page without the package's script, without `#content-start`, or of an admin with `htmx_page_moves = False` replaces
 the document.
 
+## Live validation
+
+With `htmx_live_validation = True` on an admin the script checks a changed field of the add or change form and the
+server answers with that field's errors. The answer goes into the field's C3 slot, or into one the script creates. A
+check scrolls nothing and triggers no `admin-htmx:errors-placed`. The script sets and removes the class `errors` on the
+slot's `.form-row` or `td`, and removes it from any element of `#content-main` that shows no error any more.
+
+Note: report a value a script sets with a bubbling `change` event on the field, not with a jQuery `trigger("change")`
+alone, because a jQuery trigger reaches no native listener (C12).
+
 ## Opting out and in
 
 | Attribute | On | Effect |
 |---|---|---|
 | `data-admin-htmx="off"` | a link, a form or any ancestor | a normal page request |
+| `data-admin-htmx="off"` | a field or any ancestor | no live validation starts from the field |
 | `data-admin-htmx="dialog"` | a link or any ancestor | the answer opens in the dialog (any admin view the mixin answers with a dialog) |
 
 The stock `a.deletelink` and `a.historylink` (the change form's Delete and History links) open in the dialog with no

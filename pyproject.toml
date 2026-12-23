@@ -24,6 +24,9 @@ classifiers = [
     "Topic :: Software Development :: Libraries",
 ]
 
+[project.optional-dependencies]
+validation = ["django-admin-api-mcp>=0.2"]  # htmx_live_validation: the dry run of a form
+
 [project.urls]
 Homepage = "https://github.com/RamezIssac/django-admin-htmx"
 Documentation = "https://github.com/RamezIssac/django-admin-htmx#readme"
@@ -41,7 +44,12 @@ packages = ["admin_htmx"]
 include = ["/admin_htmx", "/tests", "/docs", "/README.md", "/LICENSE", "/CHANGELOG.md"]
 
 [dependency-groups]
-dev = ["pytest>=8.2", "pytest-django>=4.8", "django-jazzy-tabler==0.4.2"]  # jazzy-tabler: the second theme of tests/test_titles.py
+dev = [
+    "pytest>=8.2",
+    "pytest-django>=4.8",
+    "django-jazzy-tabler==0.4.2",  # the second theme of the tests
+    "django-admin-api-mcp>=0.2",  # the validation extra
+]
 browser = ["pytest-playwright>=0.7"]  # uvx nox -s tests_browser; tests/browser skips without it
 lint = ["ruff==0.17.6", "zizmor==1.33.1"]  # uvx nox -s lint
 

@@ -93,6 +93,7 @@ class SalesAdmin(HtmxAdminMixin, admin.ModelAdmin):
     list_filter = ["status", "client", "tags"]
     date_hierarchy = "date"
     search_fields = ["slug", "client__name"]
+    ordering = ["-pk"]  # the changelist's own default, which the autocomplete of deliveries needs spelled out
     readonly_fields = ["band", "item_total"]
     actions = ["mark_posted", "export_csv", "confirm_page", "fail"]
     htmx_native_actions = ["export_csv"]
@@ -166,3 +167,10 @@ class GroupAdmin(HtmxAdminMixin, auth_admin.GroupAdmin):
     """The auth group admin, with htmx switched off."""
 
     htmx_enabled = False
+
+
+live_site = admin.AdminSite(name="live")
+# the same admins under /live/, with live validation switched on
+for model, model_admin in site._registry.items():
+    live = type(f"Live{type(model_admin).__name__}", (type(model_admin),), {"htmx_live_validation": True})
+    live_site.register(model, live)

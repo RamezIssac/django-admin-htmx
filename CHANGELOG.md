@@ -7,8 +7,32 @@
   error messages; no typed password travels back. The page prints the admin's media through
   `admin_htmx/page_with_media.html`, which extends the page's own template (D13). `htmx_enabled = False` and
   `htmx_page_moves = False` keep the stock page, without the script.
-- Development: the `dev` group pins `django-jazzy-tabler==0.4.2`. `uvx nox -s tests_browser_jazzy` runs the browser
-  tests on it.
+- Live validation (D14 to D18), off by default: `htmx_live_validation = True` on an admin checks a field of the add
+  or change form when it changes. The script posts the form with `_validate=<field name>`, the server validates it in
+  a dry run (`admin_api_mcp.writes.dry_run_changeform`, inside a transaction it rolls back, with
+  `request.is_dry_run` set) and answers with the errors of the named field only. Nothing is saved, no log entry and no
+  message is written. An error the last Save placed clears when its field becomes valid, and the note goes with the
+  last error.
+- New optional extra `django-admin-htmx[validation]`: django-admin-api-mcp 0.2 or later. Check `admin_htmx.E003`
+  fires for an admin with the switch on and without it.
+- A POST of the add or change form that carries `_validate` saves nothing in any configuration: 400 with live
+  validation or htmx off, 403 without the permission of the Save or without the CSRF token, 404 for a missing object.
+  The user password page takes no check: a POST there that carries `_validate` answers 400.
+- A check sends no file and no value of a password input, and every chosen option of a `filter_horizontal` box. A
+  form placed by a page move, a field of an inline row, a row added on the page, a select2 choice and a date set by
+  the stock calendar are checked. Checks queue behind each other, none starts while another request runs, and the
+  answer of a check a Save overtook is dropped.
+- Note: guard a `clean()` that sends mail, calls another service or adds a message with
+  `getattr(request, "is_dry_run", False)`, not left as it is, because a check runs the form's validation on every
+  changed field.
+- Errors answers: the slot of a field with several inputs (a split date and time) is anchored at its first input,
+  where 0.2.0a1 named an id no element has and the slot went to the top of the form.
+- Theme contract: new C12 (a widget reports a value it sets) and C13 (`filter_horizontal` keeps `.selector`), and
+  `data-admin-htmx="off"` on a field.
+- `scripts/measure_fragments.py` measures a check against the page of the invalid form. The test app has a second
+  admin site under `/live/` with live validation switched on.
+- Development: the `dev` group pins `django-jazzy-tabler==0.4.2` and adds django-admin-api-mcp.
+  `uvx nox -s tests_browser_jazzy` runs the browser tests on django-jazzy-tabler.
 
 ## 0.2.0a1 (2026-12-22)
 
