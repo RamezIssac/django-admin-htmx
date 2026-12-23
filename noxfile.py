@@ -5,6 +5,7 @@ uvx nox -s lint
 uvx nox -s tests                     # the whole matrix
 uvx nox -s "tests(django=6.1)"       # one combination (see `uvx nox -l`)
 uvx nox -s tests -- -k checks        # extra args go to pytest
+uvx nox -s tests_browser_jazzy       # the browser tests on django-jazzy-tabler, outside the defaults
 """
 
 from __future__ import annotations
@@ -43,12 +44,23 @@ def tests(session: nox.Session, django: str) -> None:
     session.run("pytest", "-q", "-rs", *session.posargs)
 
 
-@nox.session(python="3.13")
-def tests_browser(session: nox.Session) -> None:
-    """The browser tests on the newest Django, in Chromium; CI also installs Chromium's system libraries."""
+def browser(session: nox.Session, *args: str) -> None:
+    """The browser tests on the newest Django, in Chromium, with pytest ``args``; CI also installs system libraries."""
     session.install("-e", ".", *nox.project.dependency_groups(PYPROJECT, "dev", "browser"), django_spec("6.1"))
     session.run("playwright", "install", *(["--with-deps"] if os.environ.get("CI") else []), "chromium")
-    session.run("pytest", "-q", "-rs", "tests/browser", *session.posargs)
+    session.run("pytest", "-q", "-rs", *args, "tests/browser", *session.posargs)
+
+
+@nox.session(python="3.13")
+def tests_browser(session: nox.Session) -> None:
+    """The browser tests on the stock theme."""
+    browser(session)
+
+
+@nox.session(python="3.13")
+def tests_browser_jazzy(session: nox.Session) -> None:
+    """The browser tests with django-jazzy-tabler in front of the stock theme; run on demand, outside CI."""
+    browser(session, "--ds", "tests.settings_jazzy")
 
 
 @nox.session(python="3.12")

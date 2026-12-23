@@ -124,6 +124,13 @@ def errors(response, request):
     trigger_client_event(response, ERRORS_EVENT)
 
 
+def password_errors(response, request):
+    """Errors answer of the user password page, whose context has ``adminForm`` and ``form`` and no inlines."""
+    context = response.context_data
+    context.update(adminform=context["adminForm"], inline_admin_formsets=[], errors=context["form"].errors)
+    errors(response, request)  # pragma: no mutate (errors reads no request)
+
+
 def field_errors(result, names):
     """``(slot, anchor, ErrorList)`` of each field in a dry run's forms that owns an input named in ``names``.
 

@@ -79,6 +79,20 @@ class HtmxAdminMixin:
         """The object history opens in the dialog."""
         return self.htmx_respond(request, super().history_view(request, object_id, extra_context), fragments.dialog)
 
+    def user_change_password(self, request, id, form_url=""):
+        """The password page of ``UserAdmin``: the admin's media in its head, and errors and moves as on the change form.
+
+        ``htmx_enabled = False`` and ``htmx_page_moves = False`` keep the stock page, without the script.
+        """
+        response = super().user_change_password(request, id, form_url)
+        if not (self.htmx_enabled and self.htmx_page_moves):
+            return response
+        if context := fragments.context(response):
+            context.update(admin_htmx_media=self.media, admin_htmx_page=response.template_name)
+            response.template_name = "admin_htmx/page_with_media.html"
+        invalid = context.get("form") and context["form"].errors  # an unbound form (GET) has none
+        return self.htmx_respond(request, response, fragments.password_errors if invalid else fragments.content)
+
     def check(self, **kwargs):
         """The admin's own checks, then E003: live validation without its optional dependency."""
         return [*super().check(**kwargs), *checks.live_validation(self)]

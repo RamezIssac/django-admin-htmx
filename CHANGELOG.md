@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The user password page of a `UserAdmin` with the mixin takes part in page moves: from the change form, Back, and
+  after the save. An invalid form answers with its errors only. The answer carries the error note and the form's
+  error messages; no typed password travels back. The page prints the admin's media through
+  `admin_htmx/page_with_media.html`, which extends the page's own template (D13). `htmx_enabled = False` and
+  `htmx_page_moves = False` keep the stock page, without the script.
 - Live validation (D14 to D18), off by default: `htmx_live_validation = True` on an admin checks a field of the add
   or change form when it changes. The script posts the form with `_validate=<field name>`, the server validates it in
   a dry run (`admin_api_mcp.writes.dry_run_changeform`, inside a transaction it rolls back, with
@@ -26,6 +31,7 @@
 - `scripts/measure_fragments.py` measures a check against the page of the invalid form. The test app has a second
   admin site under `/live/` with live validation switched on.
 - Development: the `dev` group pins `django-jazzy-tabler==0.4.2` and adds django-admin-api-mcp.
+  `uvx nox -s tests_browser_jazzy` runs the browser tests on django-jazzy-tabler.
 
 ## 0.2.0a1 (2026-12-22)
 
