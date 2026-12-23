@@ -3,7 +3,8 @@
 The stock `ModelAdmin` views answer every request. For an htmx request, `HtmxAdminMixin` keeps the stock page or
 turns it into a smaller answer rendered from the same template and context. One script on the page decides which
 clicks and submits become htmx requests; the server decides what each one gets back. The script places a stock page
-that comes back by htmx in the page region `#content-start`: moves between admin pages need no page load.
+that comes back by htmx in the page region `#content-start`: moves between admin pages need no page load. The
+request of a click on a link leaves when the mouse button goes down (S19).
 
 ## Answers
 
@@ -58,9 +59,26 @@ heading sits outside `#content-main` (theme contract C7) and stays in place acro
 | any of them | redirect not covered above | client redirect |
 | any of them | anything else (rendered `HttpResponse`, file, error, template without a `content` block) | unchanged |
 
-Every response of these views carries `Vary: HX-Request, HX-Target`. A template without a `messages` block answers
-with an empty messages slot. `htmx_enabled = False` returns the stock responses untouched and adds no media.
+Every response of these views carries `Vary: HX-Request, HX-Target, HX-Preloaded`. A template without a `messages`
+block answers with an empty messages slot. `htmx_enabled = False` returns the stock responses untouched and adds no
+media.
 `htmx_enabled = False` and `htmx_page_moves = False` keep the stock user password page, which prints no media.
+
+## Preload requests
+
+A request that carries `HX-Preloaded` is a preload: the script sends it when the mouse button goes down on a link,
+before the click (S19). `fragments.respond` gives it the answer the same request gets without the header, with one
+exception: a preload shows, stores and consumes no message.
+
+| Preload request to a view of the mixin | Answer | Message storage |
+|---|---|---|
+| No message waits and the view adds none | as without the header | unchanged |
+| A message waits: a request whose answer showed no page added it (an action that returns a file) | 204, empty, the response of the view is not rendered | unchanged: the next page shows the message |
+| The view adds a message (the change form of a deleted object redirects with a warning) | 204, empty | unchanged: the message is not stored, and the request of the click adds it again |
+
+After a 204 the click sends its own request. A page outside the mixin (the index, an admin without the mixin,
+`htmx_enabled = False`) renders for a preload as for a click: its answer shows a message that waits, the click that
+takes the answer shows it, and a press or a rest without a click loses it.
 
 ## Live validation
 
@@ -93,8 +111,9 @@ carries `_validate` answers 400 and saves nothing.
 
 The script reads its options from its own tag, and again from the tag of each page it places:
 `data-native-actions` (comma-separated action names), `data-admin-root` (the URL of the admin index),
-`data-page-moves="off"` (printed for `htmx_page_moves = False`) and `data-live-validation="on"` (printed for
-`htmx_live_validation = True`).
+`data-page-moves="off"` (printed for `htmx_page_moves = False`), `data-live-validation="on"` (printed for
+`htmx_live_validation = True`) and `data-preload` (`"hover"` or `"off"`, printed for `htmx_preload`; press
+without it).
 
 The page region is `#content-start` (theme contract C8). The document has it when the element exists and the options
 carry no `data-page-moves="off"`.
@@ -119,11 +138,43 @@ carry no `data-page-moves="off"`.
 | S16 | Placing a page. First the stylesheets and scripts the fetched page has outside its region and the document lacks are loaded, in the page's order. A script printed before `admin/js/jquery.init.js` loads with `django.jQuery` as `window.jQuery` and `window.$`, which get their values back after it. The script waits for them, 3 seconds at most, then one task for their ready handlers. A later request cancels the placement. Then: the history entry (S17), the options of the page's script tag, the `<body>` class, the stock breadcrumbs (`#container > nav` holding `.breadcrumbs`), and `htmx.swap` of `#content-start` with `#nav-sidebar` out of band. htmx takes the `<title>` and runs the scripts inside the region |
 | S17 | History. The script pushes one entry per address shown and none when the address stays (an action, Save and continue editing). Each entry keeps its scroll position in memory. On `popstate` to another address: a page move that replaces the entry when the server redirects it, or `location.reload()` without the page region |
 | S18 | Live validation, with `data-live-validation="on"`. A check starts from a named field of a form inside `#content-main` whose method is POST and whose `action` resolves to the page's URL, with a path that ends in `/add/` or `/change/`. It starts on a `change` event, on `select2:select` and `select2:unselect` of `window.jQuery` and `django.jQuery`, and on `focusout` of an input or textarea whose value differs from the one last sent (the stock calendar and clock fill the input without an event). No check starts from a file input, a password input, a field inside `.selector` (a `filter_horizontal` box), a name that holds `__prefix__`, or a field with `data-admin-htmx="off"` on it or on an ancestor. The request is an htmx POST to the form's URL from `<span id="admin-htmx-check" hx-sync="this:queue last">`: the form's fields as a submit sends them, without file entries and without the values of password inputs, with every option of each `.selector-chosen select`, and `_validate` once per field changed since the last answered check. A check waits for the check in flight, and the last one waiting carries the fields of those it replaced. No check starts while another request runs (an element with `htmx-request` other than the span). The answer of a check sent before a later request of another kind is dropped. S13 places the answer, without the scroll and without `admin-htmx:errors-placed`; when no error is left in `#content-main`, the note (`p.errornote`) is removed |
+| S19 | Preload. The GET that a click on a link sends (S5: a request of the page, a dialog link, a page move) leaves before the click, as an XHR of the script with the headers of the click's request (`HX-Request`, `HX-Target`, `HX-Current-URL`) and `HX-Preloaded: true`. Press: on `mousedown` with the primary button and no modifier key, unless the options carry `data-preload="off"`. Hover, with `data-preload="hover"`: also 65 ms after `pointerover` of a mouse on the link, unless `navigator.connection.saveData` is set. No preload starts in a document without the page region, for the admin's `logout/`, while a request other than a check runs, or while the preload of the same URL is younger than 5 seconds. One preload exists at a time. It is aborted when the pointer leaves the link before the answer, when a preload of another URL starts, and when any request of the script other than a check starts: a save, an action, a move, Back. A click on the link within 5 seconds of the preload's start takes it: in `htmx:beforeRequest` the script replaces `send` and `abort` of the click's XHR, and when the preload has ended it gives that XHR the preload's `status`, `response`, `responseText`, `responseURL` and response headers and calls its `onload`. htmx handles the answer as the answer of the click: a page, a dialog, `HX-Redirect`, a file, a login or error page (S14, S15). The busy look starts at the click. A preload that ended with 204 or without an answer is not taken: the click's XHR is sent. Touch: a tap fires `mousedown` together with its click, a finger that scrolls fires none, and the `pointerover` of a finger is ignored. Enter on a link sends the click's request without a preload |
 
 The stylesheet (`admin_htmx/static/admin_htmx/admin_htmx.css`) dims `#content-main` while a request from inside it is
 in flight and `#content-start` during a page move (`body.htmx-request`), and sizes the dialog to `min(48rem, 92vw)`
 over a backdrop. It sets no theme colours: the dialog inherits
 the page's text and background colours.
+
+## Preload, measured
+
+The Chromium of Playwright 1.66, headless, against gunicorn (1 worker, 8 threads) with the test app and 100 sales,
+on one machine, 2026-12-23. The slowed connection is a proxy that adds a round trip of 150 ms and limits the download
+to 1,600 kbit/s. The gesture: the pointer rests 300 ms on the link, the button stays down 80 ms. Each cell is the
+median of 15 runs after one warm-up run, in ms from the click to the first frame painted with the placed page, local
+/ slowed.
+
+| Theme, click | `"off"` | `"press"` (default) | `"hover"` |
+|---|---|---|---|
+| stock, sort a column | 73 / 281 | 42 / 197 | 42 / 42 |
+| stock, row link (list to form) | 60 / 260 | 36 / 179 | 36 / 35 |
+| stock, breadcrumb (form to list) | 57 / 265 | 31 / 184 | 29 / 29 |
+| django-jazzy-tabler, sort a column | 101 / 319 | 70 / 242 | 75 / 69 |
+| django-jazzy-tabler, row link (list to form) | 69 / 278 | 44 / 194 | 43 / 42 |
+| django-jazzy-tabler, breadcrumb (form to list) | 97 / 315 | 66 / 230 | 66 / 65 |
+
+Every cell sent 1 request per click. Server time and bytes per click are the same in the three columns (sorting on
+the stock theme: 28 to 30 ms, 8.9 KB on the wire).
+
+Touch, emulated Pixel 7, stock theme. The second script is the package's script with a preload added on `touchstart`.
+
+| Script | 20 scrolls that start on a row link | Tap on a sort link: ms from the release to the usable page, local / slowed | Tap on a row link |
+|---|---|---|---|
+| the package's script | 0 requests | 76 / 284 | 70 / 269 |
+| with a preload on `touchstart` | 20 requests | 56 / 192 | 53 / 170 |
+
+Two findings of the same measurement, with no code in the package: a page load fetches `/admin/jsi18n/` on every page
+(150 ms on the slowed connection), a project can serve it with a cache header, and page moves skip it. On a large
+table `date_hierarchy` can be the slowest query of a changelist (81 of 109 ms on a list of 100,000 sales, SQLite).
 
 ## Decisions
 
@@ -147,5 +198,8 @@ the page's text and background colours.
 | D16 | A check validates the whole form and answers with the errors of the named fields only. Non-field errors, the errors of fields the user has not changed and the note come with a Save; the note goes when a check clears the last error on the page | The note and every error in each answer: an add form would fill with errors of fields the user has not reached |
 | D17 | A check sends no file and no value of a password input, and none starts from them. The server validates the form without them. The user password page takes no check | Passwords in every check: a typed or autofilled secret would leave the browser on each field change, before the user submits, and password validators would run each time |
 | D18 | Checks are not aborted. They queue on their own source element, the last one waiting carries the fields of the ones it replaced, none starts while another request runs, and the answer of a check that a Save or a move overtook is dropped | `hx-sync` replace, as for the other requests: htmx logs each aborted request as an error, and a Save right after a change would abort a check every time. A change dropped while a check runs: the field would keep the older answer |
+| D19 | Preload lives in the package's script: an XHR of its own at the press, whose answer the XHR of the click takes before htmx reads it (S19). htmx sees one request, and every answer goes the way it goes without preload | The htmx preload extension: it relies on the browser's HTTP cache, admin pages answer `no-store`, and the click asked again (2 requests, measured). Speculation rules: page loads only, Chromium only. Code of the script's own that places a preloaded page: a dialog answer and a redirect were asked twice in the prototype |
+| D20 | `htmx_preload` is `"press"` by default, `"hover"` per admin, `"off"` to switch it off (check E004 for any other value). A press sends the one request its click needs. Touch gets no preload of its own | Hover by default: a page render for every rest that no click follows. A preload on `touchstart`: 20 scrolls that start on a row link sent 20 requests, for 20 ms (local) and 92 ms (slowed) less on a tap |
+| D21 | A preload shows, stores and consumes no message: the mixin answers 204 when one waits or the view added one, and the click asks again | Rendering for a preload as for a click: a message that waits would be consumed by a press or a rest that no click follows |
 
 `docs/DECISIONS.md` names the test that enforces each decision. `docs/theme-contract.md` lists what a theme provides.

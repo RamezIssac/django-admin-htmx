@@ -2,6 +2,35 @@
 
 ## Unreleased
 
+After the upgrade:
+
+- Every admin with the mixin preloads on press, with no setting to add: the GET of a link leaves when the mouse button
+  goes down, and the click takes its answer. `htmx_preload = "off"` on an admin keeps the request at the click.
+  Note: mark a GET link of your own that changes data with `data-admin-htmx="off"`, not left as a plain link, because
+  its request now leaves at the press, before the click.
+
+- Preload (D19 to D21, S19): `htmx_preload` on `HtmxAdminMixin` is `"press"` (default), `"hover"` or `"off"`, printed
+  on the script tag as `data-preload`. Check `admin_htmx.E004` fires for any other value. With `"hover"` the request
+  also leaves after a rest of 65 ms of the pointer on the link; a pointer that leaves before the answer aborts it, and
+  the browser's data saver switches the rest off.
+- Measured on the test app, 100 rows, stock theme, ms from the click to the usable page, local / slowed connection:
+  sorting a column takes 73 / 281 with `"off"`, 42 / 197 with `"press"`, 42 / 42 with `"hover"`. The table
+  for both themes is in `docs/DESIGN.md`.
+- One request per click: the XHR of the click takes the answer of the preload, and htmx handles it as its own. A
+  dialog, a redirect, a file, the login page, a 403, a 404 and a 500 come out as without preload, and the page dims at
+  the click.
+- The click takes an answer that is at most 5 seconds old. A save, an action, a move and Back drop it; a live
+  validation request leaves it.
+- No preload: a link the script leaves to the browser (`data-admin-htmx="off"`, `target`, `download`, another site, a
+  popup), the admin's `logout/`, a document without `#content-start`, `htmx_page_moves = False`, a press with a
+  modifier key or another button, Enter on a link. Touch: a tap sends its request with the click, a finger that
+  scrolls sends none.
+- Messages: a preload request carries `HX-Preloaded: true`. When a message waits in the storage, or the view adds one,
+  the admin answers 204, renders nothing, consumes nothing and stores nothing, and the click sends its own request.
+  A page outside the mixin renders for a preload as for a click.
+- Responses vary on `HX-Preloaded`.
+- `docs/DESIGN.md`: the preload numbers, and two findings of the same measurement (`/admin/jsi18n/` without a cache
+  header, `date_hierarchy` on a large table).
 - The user password page of a `UserAdmin` with the mixin takes part in page moves: from the change form, Back, and
   after the save. An invalid form answers with its errors only. The answer carries the error note and the form's
   error messages; no typed password travels back. The page prints the admin's media through

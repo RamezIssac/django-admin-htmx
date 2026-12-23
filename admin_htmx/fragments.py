@@ -3,6 +3,7 @@
 from urllib.parse import urlsplit
 
 from django.contrib.admin.options import IS_POPUP_VAR
+from django.contrib.messages import get_messages
 from django.core.exceptions import NON_FIELD_ERRORS
 from django.http import HttpResponse, HttpResponseRedirect
 from django.template.response import TemplateResponse
@@ -21,6 +22,7 @@ DIALOG_CONTENT = "admin-htmx-dialog-content"
 ERRORS_EVENT = "admin-htmx:errors"
 ERRORS_NOTE = "__note__"
 VALIDATE = "_validate"
+PRELOAD_HEADER = "HX-Preloaded"
 
 
 def wants_fragment(request):
@@ -151,13 +153,23 @@ def validation(result, names):
     return response
 
 
-def respond(request, response, answer=None, *, follow_same_page=False):
-    """The htmx answer for a stock admin response; any other request keeps the stock response.
+def preloaded(request, response):
+    """The response for a preload (``HX-Preloaded``): a 204 in place of one that would show or store a message."""
+    messages = get_messages(request)
+    if PRELOAD_HEADER not in request.headers or not messages:
+        return response
+    # a message the view added is not stored: the click asks again
+    messages.added_new = False  # pragma: no mutate
+    return HttpResponse(status=204)
 
-    ``answer`` renders an unrendered TemplateResponse; a content answer goes only to a request that targets
-    ``#content-main``. A redirect becomes ``HX-Redirect``, unless ``follow_same_page`` and it points to the requested
-    path: the XHR then follows it.
+
+def respond(request, response, answer=None, *, follow_same_page=False):
+    """The htmx answer for a stock admin response: ``answer`` renders it, and a redirect becomes ``HX-Redirect``.
+
+    A content answer goes only to a request for ``#content-main``, and a redirect to the requested path is left to
+    the XHR when ``follow_same_page``. A preload that would show or store a message gets a 204 (``preloaded``).
     """
+    response = preloaded(request, response)
     if wants_fragment(request):
         # a request for the page region keeps the stock page: the script places it
         if answer is content and request.htmx.target != CONTENT_TARGET:
@@ -170,5 +182,5 @@ def respond(request, response, answer=None, *, follow_same_page=False):
                 answer(response, request)
             except BlockNotFound:
                 pass  # a template without the block keeps the stock page
-    patch_vary_headers(response, ("HX-Request", "HX-Target"))
+    patch_vary_headers(response, ("HX-Request", "HX-Target", PRELOAD_HEADER))
     return response

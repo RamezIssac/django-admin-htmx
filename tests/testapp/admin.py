@@ -4,7 +4,7 @@ from django.contrib.admin.helpers import ACTION_CHECKBOX_NAME
 from django.contrib.auth import admin as auth_admin
 from django.contrib.auth.models import Group, User
 from django.forms.models import BaseInlineFormSet
-from django.http import HttpResponse
+from django.http import HttpResponse, HttpResponseRedirect
 from django.shortcuts import render
 from django.urls import path
 
@@ -100,9 +100,24 @@ class SalesAdmin(HtmxAdminMixin, admin.ModelAdmin):
     save_as = True
 
     def get_urls(self):
-        """The stock URLs, and ``export/``: the CSV file behind a GET link."""
-        export = self.admin_site.admin_view(lambda request: self.export_csv(request, self.get_queryset(request)))
-        return [path("export/", export), *super().get_urls()]
+        """The stock URLs, ``export/`` (a CSV file), ``remind/`` (a message, no page) and ``latest/`` (a redirect)."""
+        view = self.admin_site.admin_view
+        export = view(lambda request: self.export_csv(request, self.get_queryset(request)))
+        return [
+            path("export/", export),
+            path("remind/", view(self.remind)),
+            path("latest/", view(self.latest)),
+            *super().get_urls(),
+        ]
+
+    def remind(self, request):
+        """Adds a message and shows no page: the message waits for the next page."""
+        self.message_user(request, "Reminder.")
+        return HttpResponse(status=204)
+
+    def latest(self, request):
+        """Redirects to the changelist ordered by date, without a message."""
+        return self.htmx_respond(request, HttpResponseRedirect("/admin/testapp/sales/?o=-2"))
 
     @admin.display(description="Band")
     def band(self, obj):
