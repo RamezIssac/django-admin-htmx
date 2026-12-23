@@ -53,6 +53,8 @@ def interactions(client):
     sales = "/admin/testapp/sales/"
     selected = action("delete_selected", 1, 2, 3)
     invalid = sales_form(1, ("A", -5, 1), slug="bad", date="no")
+    live = "/live/testapp/sales/1/change/"  # the admin site with live validation switched on
+    check = {**invalid, "_validate": "date"}
     return [
         ("Changelist (q=S, 100 rows)", lambda headers: client.get(f"{sales}?q=S&p=1", headers=headers)),
         (
@@ -62,6 +64,10 @@ def interactions(client):
         ("Delete confirmation (dialog)", lambda headers: client.get(f"{sales}1/delete/", headers=headers)),
         ("delete_selected confirmation (dialog)", lambda headers: client.post(sales, selected, headers=headers)),
         ("History (dialog)", lambda headers: client.get(f"{sales}1/history/", headers=headers)),
+        (
+            "Live validation of one field, against the invalid form's page (errors)",
+            lambda headers: client.post(live, check if headers else invalid, headers=headers),
+        ),
     ]
 
 

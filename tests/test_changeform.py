@@ -1,23 +1,13 @@
 import json
-import re
 
 import pytest
 from django.contrib.admin.models import LogEntry
-from django.utils.html import strip_tags
 
-from tests.conftest import HX, SALES
+from tests.conftest import HX, SALES, slots
 from tests.testapp.models import Sales
 from tests.testapp.seed import sales_form
 
 pytestmark = pytest.mark.usefixtures("data")
-
-
-def slots(response):
-    """``{slot id: (anchor, error text)}`` of an errors answer."""
-    found = re.findall(
-        r'<div id="(errors-[^"]+)" data-anchor="([^"]*)" hx-swap-oob="innerHTML">(.*?)</div>', response.content.decode()
-    )
-    return {slot: (anchor, strip_tags(html)) for slot, anchor, html in found}
 
 
 def test_a16_errors_answer(admin_client, data):
@@ -84,3 +74,10 @@ def test_errors_answer_starts_with_the_note(admin_client, data):
     response = admin_client.post(f"{SALES}add/", sales_form(data[0].client_id, date="no"), headers=HX)
     assert next(iter(slots(response).items())) == ("errors-__note__", ("", "Please correct the error below."))
     assert '<p class="errornote">Please correct the error below.</p>' in response.content.decode()
+
+
+def test_field_with_several_inputs_is_anchored_at_its_first_input(admin_client, admin_user):
+    """A split date and time (``date_joined_0``, ``date_joined_1``) has one slot, anchored at its first input."""
+    form = {"username": "admin", "date_joined_0": "no", "date_joined_1": "10:00:00"}
+    response = admin_client.post(f"/admin/auth/user/{admin_user.pk}/change/", form, headers=HX)
+    assert slots(response)["errors-date_joined"] == ("id_date_joined_0", "Enter a valid date.")

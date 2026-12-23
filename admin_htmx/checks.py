@@ -31,3 +31,21 @@ def check_htmx_script(app_configs, **kwargs):
             id="admin_htmx.E002",
         )
     ]
+
+
+def live_validation(model_admin):
+    """E003: the admin switches live validation on, and ``admin_api_mcp.writes.dry_run_changeform`` does not import."""
+    if not model_admin.htmx_live_validation:
+        return []
+    try:
+        from admin_api_mcp.writes import dry_run_changeform  # noqa: F401
+    except ImportError:
+        return [
+            Error(
+                "htmx_live_validation needs django-admin-api-mcp 0.2 or later, which is not installed.",
+                hint='Install "django-admin-htmx[validation]", or set htmx_live_validation = False.',
+                obj=model_admin.__class__,
+                id="admin_htmx.E003",
+            )
+        ]
+    return []

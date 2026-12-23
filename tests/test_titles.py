@@ -11,7 +11,6 @@ from django.contrib.admin.helpers import ACTION_CHECKBOX_NAME
 
 from tests.conftest import HX, SALES
 
-THEMES = {"stock": [], "jazzy-tabler": ["jazzy_tabler"]}
 BOOSTED = {**HX, "HX-Boosted": "true"}
 
 
@@ -46,7 +45,7 @@ CASES = (
 )
 
 # Misses in the theme templates as (theme, mode, page, check), None matching any value. Strict xfails: each case
-# fails once its theme is fixed. Django's misses stay; jazzy-tabler 0.4.1 has none.
+# fails once its theme is fixed. Django's misses stay; jazzy-tabler 0.4.2 has none.
 KNOWN_MISSES = {
     ("stock", None, None, "meta charset"): "Django: the admin templates have no <meta charset>",
     ("stock", "page", "login", "heading"): "Django: the login page has no heading",
@@ -109,13 +108,6 @@ def fetch(client, page, pk, headers=None):
     """The response to ``page`` on the sales object ``pk``."""
     method, url, data = pages(pk)[page]
     return getattr(client, method)(url, data, headers=headers)
-
-
-@pytest.fixture(params=THEMES)
-def theme(request, settings):
-    """The admin theme in front of the stock one."""
-    settings.INSTALLED_APPS = [*THEMES[request.param], *settings.INSTALLED_APPS]
-    return request.param
 
 
 @pytest.mark.parametrize(("mode", "page", "check"), CASES)

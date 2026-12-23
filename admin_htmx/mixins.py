@@ -1,8 +1,13 @@
 from django import forms
+from django.contrib.admin.utils import unquote
+from django.core.exceptions import PermissionDenied
 from django.forms.widgets import Script
+from django.http import Http404, HttpResponseBadRequest
 from django.urls import reverse
+from django.utils.decorators import method_decorator
+from django.views.decorators.csrf import csrf_protect
 
-from . import conf, fragments
+from . import checks, conf, fragments
 
 
 class HtmxAdminMixin:
@@ -11,6 +16,7 @@ class HtmxAdminMixin:
     htmx_enabled = True
     htmx_native_actions = ()
     htmx_page_moves = True
+    htmx_live_validation = False
 
     def htmx_respond(self, request, response, answer=None, *, follow_same_page=False):
         """The htmx answer for one of this admin's responses; the stock response when htmx is disabled."""
@@ -28,8 +34,11 @@ class HtmxAdminMixin:
     def changeform_view(self, request, object_id=None, form_url="", extra_context=None):
         """The add and change form: an invalid POST answers with its errors only, a saved one with ``HX-Redirect``.
 
-        ``_saveasnew`` keeps the stock page: an invalid save-as-new turns the page into an add form.
+        ``_saveasnew`` keeps the stock page: an invalid save-as-new turns the page into an add form. A POST that
+        carries ``_validate`` is a live validation and never reaches the stock view.
         """
+        if request.method == "POST" and fragments.VALIDATE in request.POST:
+            return self.htmx_validate(request, object_id)
         response = super().changeform_view(request, object_id, form_url, extra_context)
         if request.method != "POST":
             answer = fragments.content
@@ -39,6 +48,29 @@ class HtmxAdminMixin:
             answer = None
         return self.htmx_respond(request, response, answer)
 
+    @method_decorator(csrf_protect)
+    def htmx_validate(self, request, object_id):
+        """Live validation: the errors of the fields named in ``_validate``, from a dry run that saves nothing.
+
+        The permission is the save's: add, or change on the object. Switched off, the answer is 400.
+        """
+        if not (self.htmx_enabled and self.htmx_live_validation):
+            return HttpResponseBadRequest("Live validation is switched off for this admin.")
+        from admin_api_mcp.writes import dry_run_changeform  # the optional extra (check E003)
+
+        add = object_id is None
+        obj = None if add else self.get_object(request, unquote(object_id))
+        if not (self.has_add_permission(request) if add else self.has_change_permission(request, obj)):
+            raise PermissionDenied
+        if not add and obj is None:
+            raise Http404
+        request.is_dry_run = True  # for the admin's own validation code, as django-admin-api-mcp sets it
+        try:
+            result = dry_run_changeform(self, request, obj, not add)
+        finally:
+            request.is_dry_run = False
+        return fragments.validation(result, request.POST.getlist(fragments.VALIDATE))
+
     def delete_view(self, request, object_id, extra_context=None):
         """The delete confirmation opens in the dialog; the deletion answers with ``HX-Redirect``."""
         return self.htmx_respond(request, super().delete_view(request, object_id, extra_context), fragments.dialog)
@@ -46,6 +78,10 @@ class HtmxAdminMixin:
     def history_view(self, request, object_id, extra_context=None):
         """The object history opens in the dialog."""
         return self.htmx_respond(request, super().history_view(request, object_id, extra_context), fragments.dialog)
+
+    def check(self, **kwargs):
+        """The admin's own checks, then E003: live validation without its optional dependency."""
+        return [*super().check(**kwargs), *checks.live_validation(self)]
 
     @property
     def media(self):
@@ -60,6 +96,8 @@ class HtmxAdminMixin:
         }
         if not self.htmx_page_moves:
             options["data-page-moves"] = "off"
+        if self.htmx_live_validation:
+            options["data-live-validation"] = "on"
         script = Script("admin_htmx/admin_htmx.js", defer=True, **options)
         js = [htmx_script, script] if htmx_script else [script]
         return media + forms.Media(css={"all": ["admin_htmx/admin_htmx.css"]}, js=js)
