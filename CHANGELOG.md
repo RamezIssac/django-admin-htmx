@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- The user password page of a `UserAdmin` with the mixin takes part in page moves: from the change form, Back, and
+  after the save. An invalid form answers with its errors only. The answer carries the error note and the form's
+  error messages; no typed password travels back. The page prints the admin's media through
+  `admin_htmx/page_with_media.html`, which extends the page's own template (D13). `htmx_enabled = False` and
+  `htmx_page_moves = False` keep the stock page, without the script.
+- Development: the `dev` group pins `django-jazzy-tabler==0.4.2`. `uvx nox -s tests_browser_jazzy` runs the browser
+  tests on it.
+
 ## 0.2.0a1 (2026-12-22)
 
 After the upgrade from 0.1.0a1:

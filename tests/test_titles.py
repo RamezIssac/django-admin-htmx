@@ -46,7 +46,7 @@ CASES = (
 )
 
 # Misses in the theme templates as (theme, mode, page, check), None matching any value. Strict xfails: each case
-# fails once its theme is fixed. Django's misses stay; jazzy-tabler 0.4.1 has none.
+# fails once its theme is fixed. Django's misses stay; jazzy-tabler 0.4.2 has none.
 KNOWN_MISSES = {
     ("stock", None, None, "meta charset"): "Django: the admin templates have no <meta charset>",
     ("stock", "page", "login", "heading"): "Django: the login page has no heading",
