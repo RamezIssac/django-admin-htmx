@@ -58,7 +58,7 @@ class HtmxAdminMixin:
         if context := fragments.context(response):
             context.update(admin_htmx_media=self.media, admin_htmx_page=response.template_name)
             response.template_name = "admin_htmx/page_with_media.html"
-        invalid = request.method == "POST" and context.get("form") and context["form"].errors
+        invalid = context.get("form") and context["form"].errors  # an unbound form (GET) has none
         return self.htmx_respond(request, response, fragments.password_errors if invalid else fragments.content)
 
     @property
