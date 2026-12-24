@@ -1,67 +1,47 @@
 # Changelog
 
-## Unreleased
+## 0.3.0a1 (2026-12-24)
 
-After the upgrade:
+After the upgrade from 0.2.0a1:
 
 - Every admin with the mixin preloads on press, with no setting to add: the GET of a link leaves when the mouse button
-  goes down, and the click takes its answer. `htmx_preload = "off"` on an admin keeps the request at the click.
+  goes down, and the click takes its answer, one request per click. A dialog, a redirect, a file, the login page and
+  an error page come out as without preload. `htmx_preload = "off"` on an admin keeps the request at the click.
   Note: mark a GET link of your own that changes data with `data-admin-htmx="off"`, not left as a plain link, because
   its request now leaves at the press, before the click.
+- A preload request carries `HX-Preloaded: true`, and responses vary on it. When a message waits or the view adds one,
+  the admin answers the preload with 204, consumes nothing, and the click sends its own request.
 
-- Preload (D19 to D21, S19): `htmx_preload` on `HtmxAdminMixin` is `"press"` (default), `"hover"` or `"off"`, printed
-  on the script tag as `data-preload`. Check `admin_htmx.E004` fires for any other value. With `"hover"` the request
-  also leaves after a rest of 65 ms of the pointer on the link; a pointer that leaves before the answer aborts it, and
-  the browser's data saver switches the rest off.
-- Measured on the test app, 100 rows, stock theme, ms from the click to the usable page, local / slowed connection:
-  sorting a column takes 73 / 281 with `"off"`, 42 / 197 with `"press"`, 42 / 42 with `"hover"`. The table
-  for both themes is in `docs/DESIGN.md`.
-- One request per click: the XHR of the click takes the answer of the preload, and htmx handles it as its own. A
-  dialog, a redirect, a file, the login page, a 403, a 404 and a 500 come out as without preload, and the page dims at
-  the click.
-- The click takes an answer that is at most 5 seconds old. A save, an action, a move and Back drop it; a live
-  validation request leaves it.
-- No preload: a link the script leaves to the browser (`data-admin-htmx="off"`, `target`, `download`, another site, a
-  popup), the admin's `logout/`, a document without `#content-start`, `htmx_page_moves = False`, a press with a
-  modifier key or another button, Enter on a link. Touch: a tap sends its request with the click, a finger that
-  scrolls sends none.
-- Messages: a preload request carries `HX-Preloaded: true`. When a message waits in the storage, or the view adds one,
-  the admin answers 204, renders nothing, consumes nothing and stores nothing, and the click sends its own request.
-  A page outside the mixin renders for a preload as for a click.
-- Responses vary on `HX-Preloaded`.
-- `docs/DESIGN.md`: the preload numbers, and two findings of the same measurement (`/admin/jsi18n/` without a cache
-  header, `date_hierarchy` on a large table).
-- The user password page of a `UserAdmin` with the mixin takes part in page moves: from the change form, Back, and
-  after the save. An invalid form answers with its errors only. The answer carries the error note and the form's
-  error messages; no typed password travels back. The page prints the admin's media through
-  `admin_htmx/page_with_media.html`, which extends the page's own template (D13). `htmx_enabled = False` and
-  `htmx_page_moves = False` keep the stock page, without the script.
+New:
+
 - Live validation (D14 to D18), off by default: `htmx_live_validation = True` on an admin checks a field of the add
-  or change form when it changes. The script posts the form with `_validate=<field name>`, the server validates it in
-  a dry run (`admin_api_mcp.writes.dry_run_changeform`, inside a transaction it rolls back, with
-  `request.is_dry_run` set) and answers with the errors of the named field only. Nothing is saved, no log entry and no
-  message is written. An error the last Save placed clears when its field becomes valid, and the note goes with the
-  last error.
-- New optional extra `django-admin-htmx[validation]`: django-admin-api-mcp 0.2 or later. Check `admin_htmx.E003`
-  fires for an admin with the switch on and without it.
-- A POST of the add or change form that carries `_validate` saves nothing in any configuration: 400 with live
-  validation or htmx off, 403 without the permission of the Save or without the CSRF token, 404 for a missing object.
-  The user password page takes no check: a POST there that carries `_validate` answers 400.
-- A check sends no file and no value of a password input, and every chosen option of a `filter_horizontal` box. A
-  form placed by a page move, a field of an inline row, a row added on the page, a select2 choice and a date set by
-  the stock calendar are checked. Checks queue behind each other, none starts while another request runs, and the
-  answer of a check a Save overtook is dropped.
-- Note: guard a `clean()` that sends mail, calls another service or adds a message with
+  or change form when it changes. The server validates the form in a dry run it rolls back and answers with the
+  errors of that field. Nothing is saved, no log entry and no message is written. It needs the new extra
+  `django-admin-htmx[validation]` (django-admin-api-mcp 0.2 or later); check `admin_htmx.E003` fires without it. A
+  POST that carries `_validate` saves nothing in any configuration.
+  Note: guard a `clean()` that sends mail, calls another service or adds a message with
   `getattr(request, "is_dry_run", False)`, not left as it is, because a check runs the form's validation on every
   changed field.
+- The user password page of a `UserAdmin` with the mixin takes part in page moves, and an invalid form there answers
+  with its errors only (D13). No typed password travels back.
+- Preload options (D19 to D21, S19): `htmx_preload` is `"press"` (default), `"hover"` (also after a rest of 65 ms of
+  the pointer on the link) or `"off"`. Check `admin_htmx.E004` fires for any other value. The timings are in
+  `docs/DESIGN.md`, "Preload, measured".
+- Scroll after a page move (S11): the new page starts at the top at once, as after a page load. Under a theme that
+  sets `scroll-behavior: smooth` (django-jazzy-tabler) it glided there for about half a second. Back and Forward land
+  at the saved position at once. A link to an address with a fragment lands on the element it names and keeps the
+  fragment in the address, where 0.2.0a1 showed the top and dropped it.
 - Errors answers: the slot of a field with several inputs (a split date and time) is anchored at its first input,
-  where 0.2.0a1 named an id no element has and the slot went to the top of the form.
-- Theme contract: new C12 (a widget reports a value it sets) and C13 (`filter_horizontal` keeps `.selector`), and
-  `data-admin-htmx="off"` on a field.
-- `scripts/measure_fragments.py` measures a check against the page of the invalid form. The test app has a second
-  admin site under `/live/` with live validation switched on.
-- Development: the `dev` group pins `django-jazzy-tabler==0.4.2` and adds django-admin-api-mcp.
-  `uvx nox -s tests_browser_jazzy` runs the browser tests on django-jazzy-tabler.
+  where 0.2.0a1 put it at the top of the form.
+
+Theme contract:
+
+- New C12 (a widget reports a value it sets) and C13 (`filter_horizontal` keeps `.selector`).
+- `data-admin-htmx="off"` on a field or an ancestor: no live validation starts from it.
+
+Development: the `dev` group pins `django-jazzy-tabler==0.4.2` and adds django-admin-api-mcp, and
+`uvx nox -s tests_browser_jazzy` runs the browser tests on django-jazzy-tabler. The test app has a second admin site
+under `/live/` with live validation on, and `scripts/measure_fragments.py` measures a check.
 
 ## 0.2.0a1 (2026-12-22)
 

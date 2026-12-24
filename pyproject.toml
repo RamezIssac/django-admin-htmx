@@ -1,6 +1,6 @@
 [project]
 name = "django-admin-htmx"
-version = "0.2.0a1"
+version = "0.3.0a1"
 description = "Real htmx answers for the Django admin: fragments for changelists, dialogs and form errors."
 readme = "README.md"
 license = "MIT"
