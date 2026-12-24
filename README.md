@@ -7,19 +7,20 @@ with the part of it that changed, from the active theme's own templates, and the
 
 ## Status
 
-Alpha (`0.2.0a1` on PyPI). Changelist work (filter, search, sort, paging, date
-hierarchy, actions, list_editable save) happens without a page load. Delete confirmations, action pages such as
-`delete_selected` and the object history open in a dialog. An invalid add or change form, and the user password form, answer with their errors only,
-placed at their fields; the form keeps what was typed, added inline rows, selected files and widget state.
+Alpha (`0.3.0a1` on PyPI). Changelist work (filter, search, sort, paging, date hierarchy, actions, list_editable
+save) happens without a page load. Delete confirmations, action pages such as `delete_selected` and the object history
+open in a dialog. An invalid add or change form, and the user password form, answer with their errors only, placed at
+their fields; the form keeps what was typed, added inline rows, selected files and widget state.
 With `htmx_live_validation = True` the server checks a field of the add or change form when it changes, and its error
 shows or clears at the field. Nothing is saved by a check.
 
 Moves between the pages of admins with the mixin happen without a page load too: row links, Add, breadcrumbs, the
 sidebar, Save, Save and continue editing, Save and add another, Save as new, a confirmed delete, Back and Forward,
 and the user password page of a `UserAdmin` with the mixin.
-The script fetches the stock page and places its page region `#content-start`. Back and Forward fetch the page again
-and restore the scroll position. A page it cannot place (the index, an admin without the mixin, the login page, an
-error page) replaces the document from the same request.
+The script fetches the stock page and places its page region `#content-start`, at the top or at the element the
+address's fragment names. Back and Forward fetch the page again and restore the scroll position. A page it cannot
+place (the index, an admin without the mixin, the login page, an error page) replaces the document from the same
+request.
 
 The request of a click on a link leaves when the mouse button goes down, and the click takes its answer
 (`htmx_preload`, [Preload](#preload)).
@@ -34,7 +35,7 @@ The request of a click on a link leaves when the mouse button goes down, and the
 ## Installation
 
 ```bash
-pip install django-admin-htmx==0.2.0a1
+pip install django-admin-htmx==0.3.0a1
 ```
 
 Note: pin the version or pass `--pre`, because pip skips alpha releases by default.
@@ -43,7 +44,7 @@ Live validation needs [django-admin-api-mcp](https://pypi.org/project/django-adm
 `validation` extra:
 
 ```bash
-pip install "django-admin-htmx[validation]"
+pip install "django-admin-htmx[validation]==0.3.0a1"
 ```
 
 ## Usage

@@ -261,7 +261,7 @@
   // a fetched page takes the place of the one in the document: its address, options, body class, breadcrumbs, region
   const crumbs = (doc) => doc.querySelector("#container > nav:has(.breadcrumbs)"); // stock: outside the region
   function place(page, detail) {
-    remember(detail.xhr.responseURL);
+    remember(detail.xhr.responseURL + (move?.hash || ""));
     options = page.querySelector(SCRIPT).dataset;
     document.body.className = page.body.className;
     if (crumbs(document)) crumbs(document).remove();
@@ -269,9 +269,14 @@
     const sidebar = document.querySelector("#nav-sidebar") ? "#nav-sidebar:innerHTML" : undefined;
     const how = { select: PAGE, selectOOB: sidebar, eventInfo: detail, contextElement: document.body };
     htmx.swap(pageRegion(), detail.xhr.responseText, { swapStyle: "outerHTML" }, how);
-    // a page move starts at the top, or where Back finds it; a request of the page itself keeps its place (S11)
-    if (move) scrollTo(0, move.top);
-    else if (main()?.getBoundingClientRect().top < 0) main().scrollIntoView();
+    // a page move starts at the top, its anchor or where Back finds it, at once; a request of the page keeps its place
+    const anchor = move?.hash && !move.back && document.getElementById(move.hash.slice(1));
+    if (anchor) anchor.scrollIntoView({ behavior: "instant" });
+    else if (move) {
+      const to = { top: move.top, behavior: "instant" };
+      scrollTo(to);
+      if (move.back) requestAnimationFrame(() => scrollTo(to)); // over the browser's own restore, smooth in some themes
+    } else if (main()?.getBoundingClientRect().top < 0) main().scrollIntoView({ behavior: "instant" });
     move = null;
   }
 
@@ -282,7 +287,7 @@
     const able = movable(url);
     if (able) {
       send("GET", url.href);
-      move = { back, top };
+      move = { back, top, hash: url.hash };
     }
     return able;
   }
@@ -509,6 +514,6 @@
     messagesSlot();
     unchecked.clear();
     reinitialise(root);
-    if (root.matches(MAIN) && root.getBoundingClientRect().top < 0) root.scrollIntoView();
+    if (root.matches(MAIN) && root.getBoundingClientRect().top < 0) root.scrollIntoView({ behavior: "instant" });
   });
 })();
