@@ -252,6 +252,35 @@ def test_back_restores_the_scroll_position(admin, data):
     assert admin.kept
 
 
+def test_move_places_the_page_at_once_under_smooth_scrolling(admin, data):
+    """With ``scroll-behavior: smooth`` on the root, as some themes set it, a move and Back place the page at once."""
+    admin.goto(SALES)
+    page = admin.page
+    page.evaluate("scrollTo(0, 600); document.documentElement.style.scrollBehavior = 'smooth'")
+    in_view = f'[...document.querySelectorAll("{ROW_LINK}")].find(a => a.getBoundingClientRect().top > 0).click()'
+    admin.swap(lambda: page.evaluate(in_view))
+    expect(page.locator("h1")).to_have_text("Change sales")
+    assert page.evaluate("scrollY") == 0
+    admin.swap(page.go_back)
+    expect(page.locator("h1")).to_have_text("Select sales to change")
+    page.evaluate("new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
+    assert page.evaluate("scrollY") == 600
+    assert admin.kept
+
+
+def test_move_to_an_anchor_lands_on_it(admin, data):
+    """A link to an address with a fragment shows the page at the element the fragment names, as a page load does."""
+    admin.page.set_viewport_size({"width": 1280, "height": 300})
+    admin.goto(DELIVERIES)
+    page = admin.page
+    page.evaluate("document.documentElement.style.scrollBehavior = 'smooth'")
+    admin.swap(lambda: page.click(link_to(page, f"{SALES}{data[0].pk}/change/#items-group")))
+    expect(page.locator("h1")).to_have_text("Change sales")
+    assert page.evaluate("Math.round(document.querySelector('#items-group').getBoundingClientRect().top)") == 0
+    assert page.evaluate("location.hash") == "#items-group"
+    assert admin.kept
+
+
 def test_back_to_a_deleted_object_shows_where_the_server_sends_it(admin, data):
     """Back to the form of an object deleted elsewhere shows the page the server redirects to, in that entry."""
     sales = data[0]
