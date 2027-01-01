@@ -3,12 +3,14 @@ name: CI
 on:
   push:
     branches: [main]
+  # Checks wait for "ready for review": a new job without `needs` takes the same draft `if`.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
   workflow_call:  # reused by release.yml: a tag only publishes what CI passed
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 permissions:
@@ -19,6 +21,7 @@ env:
 
 jobs:
   lint:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
@@ -29,6 +32,7 @@ jobs:
 
   # The matrix comes from noxfile.py: one job per `tests(...)` session.
   sessions:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     outputs:
       tests: ${{ steps.list.outputs.tests }}
@@ -66,6 +70,7 @@ jobs:
           SESSION: ${{ matrix.session }}
 
   browser:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
